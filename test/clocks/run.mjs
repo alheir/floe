@@ -1,5 +1,5 @@
 // Equivalencia ciclo a ciclo sim.js vs Icarus con clocks derivados, ripple, negedge, compuerta,
-// pulsador como clock y salida en Z. Además, SB_IO de salida (sin modelo en Icarus) a mano.
+// pulsador como clock, salida en Z y $sdffce (reset con enable). Además, SB_IO de salida (sin modelo en Icarus) a mano.
 //   node --experimental-wasm-exnref test/clocks/run.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ const got = stim.map(v => {
   sim.set('btn', v >> 2); sim.set('en', (v >> 1) & 1); sim.set('oe', v & 1);
   sim.step();
   const o = sim.read(), z = sim.readZ();
-  return `${[o.q_div, o.q_rip, o.q_neg, o.q_btn, o.q_gate].map(x => x.toString(16)).join(' ')} ${bin(o.bus, z.bus ?? 0, 4)}`;
+  return `${[o.q_div, o.q_rip, o.q_neg, o.q_btn, o.q_gate, o.q_wrap].map(x => x.toString(16)).join(' ')} ${bin(o.bus, z.bus ?? 0, 4)}`;
 });
 
 let bad = 0;

@@ -191,8 +191,11 @@ export function compile(json, top, pullups = {}) {
     let code;
     if (FF.has(c.type)) {
       let next = gather(c.connections.D);
+      // $sdffe: el reset manda sobre el enable. $sdffce: el reset sólo vale con el enable activo.
+      const srst = n => (c.connections.SRST ? `(${gather(c.connections.SRST)} === ${num(P.SRST_POLARITY ?? 1)} ? ${num(P.SRST_VALUE)} : ${n})` : n);
+      if (c.type === '$sdffce') next = srst(next);
       if (c.connections.EN) next = `(${gather(c.connections.EN)} === ${num(P.EN_POLARITY ?? 1)} ? ${next} : s[${Y}])`;
-      if (c.connections.SRST) next = `(${gather(c.connections.SRST)} === ${num(P.SRST_POLARITY ?? 1)} ? ${num(P.SRST_VALUE)} : ${next})`;
+      if (c.type !== '$sdffce') next = srst(next);
       if (c.connections.ARST) next = `(${gather(c.connections.ARST)} === ${num(P.ARST_POLARITY ?? 1)} ? ${num(P.ARST_VALUE)} : ${next})`;
       const init = P.INIT !== undefined ? num(P.INIT) : c.connections.Q.reduce((a, b, k) => (a | ((bitInit.get(b) ?? 0) << k)) >>> 0, 0);
       ffs.push({ name, out: Y, code: next, init, clk: c.connections.CLK[0], pol: num(P.CLK_POLARITY ?? 1) });

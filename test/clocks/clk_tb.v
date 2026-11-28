@@ -7,11 +7,11 @@ module clk_tb;
     reg  clk = 0;
     reg  [2:0] stim [0:`N-1];
     reg  btn = 0, en = 0, oe = 0;
-    wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate, bus;
+    wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate, q_wrap, bus;
     integer i, fd;
 
     clk_top dut (.clk(clk), .btn(btn), .en(en), .oe(oe), .q_div(q_div), .q_rip(q_rip),
-                 .q_neg(q_neg), .q_btn(q_btn), .q_gate(q_gate), .bus(bus));
+                 .q_neg(q_neg), .q_btn(q_btn), .q_gate(q_gate), .q_wrap(q_wrap), .bus(bus));
 
     initial begin
         $readmemh("stim.hex", stim);
@@ -20,7 +20,7 @@ module clk_tb;
             {btn, en, oe} = stim[i];
             #5 clk = 1;
             #5 clk = 0;
-            #1 $fdisplay(fd, "%h %h %h %h %h %b", q_div, q_rip, q_neg, q_btn, q_gate, bus);
+            #1 $fdisplay(fd, "%h %h %h %h %h %h %b", q_div, q_rip, q_neg, q_btn, q_gate, q_wrap, bus);
         end
         $fclose(fd);
         $finish;

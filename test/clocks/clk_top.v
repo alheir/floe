@@ -2,11 +2,12 @@
 
 // Lo que un diseño de alumno puede traer y que no es un solo dominio con flanco ascendente:
 // clock derivado, contador ripple, negedge, clock con compuerta, pulsador como clock y salida en Z.
+// Además, un contador módulo 10 con enable (Yosys: $sdffce, reset sólo con enable).
 // Algunos registros arrancan en valores distintos de 0 (atributo init de Yosys).
 // Lo simulan Icarus (clk_tb.v) y sim.js con el mismo estímulo.
 module clk_top (
     input  wire       clk, btn, en, oe,
-    output wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate,
+    output wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate, q_wrap,
     output wire [3:0] bus
 );
     // Divisor por 2 y un contador con esa salida como clock.
@@ -35,6 +36,11 @@ module clk_top (
     reg [3:0] gc = 4'd0;
     always @(posedge g) gc <= gc + 4'd1;
 
+    // Módulo 10 con enable: el reset a 0 sólo vale cuando en = 1.
+    reg [3:0] w = 4'd0;
+    always @(posedge clk) if (en) w <= (w == 4'd9) ? 4'd0 : w + 4'd1;
+
+    assign q_wrap = w;
     assign q_div = a, q_rip = {r3, r2, r1, r0}, q_neg = n, q_btn = b, q_gate = gc;
     assign bus = oe ? n : 4'bzzzz;
 endmodule
