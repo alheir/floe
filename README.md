@@ -5,8 +5,9 @@ UPduino v3.1 (iCE40UP5K) simulada en el navegador.
 https://alheir.github.io/floe/ (la rama `dev`, en https://alheir.github.io/floe/dev/)
 
 Se abre la carpeta del proyecto, se elige el top y corre el mismo Verilog que va a la placa:
-`SB_HFOSC`, `SB_IO` (entrada con pull-up, salida y tres estados) y `SB_RGBA_DRV`, con los pines
-del `.pcf`. Los pines de entrada se aprietan con el mouse; el LED RGB y los pines de salida se
+`SB_HFOSC`, `SB_LFOSC`, `SB_PLL40_CORE`/`SB_PLL40_PAD` (la frecuencia sale de DIVR/DIVF/DIVQ),
+`SB_GB`, `SB_IO` (entrada con pull-up, salida y tres estados) y `SB_RGBA_DRV`, con los pines del
+`.pcf`. Los pines de entrada se aprietan con el mouse; el LED RGB y los pines de salida se
 encienden, y una salida en alta impedancia se ve punteada.
 
 Partes que se conectan a pines de la placa: terminal UART, teclado 4×4, display de 7 segmentos
@@ -40,8 +41,8 @@ los diseños de `test/` en Chromium headless.
 
 ## Límites
 
-- Un paso es un período del clock principal (`SB_HFOSC` o un puerto). Los demás clocks
-  (derivados, con compuerta, un pulsador, un contador ripple) se disparan por flanco dentro del
+- Un paso es un período del clock principal (un oscilador, un PLL o un puerto; un puerto se toma a
+  12 MHz, el oscilador de la placa en el pin 20). Los demás clocks (derivados, con compuerta, un pulsador, un contador ripple) se disparan por flanco dentro del
   paso; un segundo oscilador independiente no se simula. El reset asíncrono se toma en el flanco
   de su clock. Latches no.
 - Señales de hasta 32 bits. x se lee como 0.

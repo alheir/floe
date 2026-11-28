@@ -74,16 +74,22 @@ $('pausa').addEventListener('click', () => (running ? stop() : resume()));
 $('reiniciar').addEventListener('click', () => { stop(); start(); });
 
 function clockText() {
-  if (!sim.clock) return t('No flip-flops: purely combinational logic.');
-  return sim.clock.kind === 'hfosc' ? t('Clock: SB_HFOSC at {0} MHz.', hz / 1e6) : t('Clock: port {0} at {1} MHz (12 MHz oscillator, OSC jumper).', sim.clock.name, hz / 1e6);
+  const c = sim.clock, mhz = +(hz / 1e6).toFixed(4);
+  if (!c) return t('No flip-flops: purely combinational logic.');
+  if (c.kind === 'hfosc') return t('Clock: SB_HFOSC at {0} MHz.', mhz);
+  if (c.kind === 'lfosc') return t('Clock: SB_LFOSC at 10 kHz.');
+  const pin = n => top.pins[n];
+  const osc = n => (pin(n) === '20' ? t('12 MHz oscillator, OSC jumper') : t('assumed 12 MHz: pin {0} is not the oscillator (20)', pin(n) ?? '?'));
+  if (c.kind === 'pll') return t('Clock: PLL at {0} MHz, from {1}.', mhz, c.ref === 'hfosc' ? 'SB_HFOSC' : `${c.ref} (${osc(c.ref)})`);
+  return t('Clock: port {0} at {1} MHz ({2}).', c.name, mhz, osc(c.name));
 }
 
 // ---------- simulación ----------
 function start(fresh = false) {
   sim = compile(json, top.module);
-  hz = sim.clock?.kind === 'hfosc' ? sim.clock.hz : 12e6;
+  hz = sim.clock?.hz ?? 12e6;
   const bitsOf = (name, width) => Array.from({ length: width }, (_, i) => ({ name, i, key: width > 1 ? `${name}[${i}]` : name }));
-  ins = Object.entries(sim.inputs).filter(([n]) => n !== sim.clock?.name).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1 })));
+  ins = Object.entries(sim.inputs).filter(([n]) => !sim.clockPorts.has(n)).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1 })));
   outs = sim.outputs.flatMap(n => bitsOf(n, widthOf(n)).map(b => ({ ...b, cnt: 0, zc: 0, rgba: sim.drivers[n] === 'SB_RGBA_DRV' })));
   hasZ = Object.keys(sim.readZ()).length > 0;
   inVal = Object.fromEntries(Object.entries(sim.inputs).map(([n, v]) => [n, v.pullup]));

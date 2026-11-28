@@ -57,4 +57,54 @@ for (const [o, d] of [[0, 1], [1, 1], [1, 0], [0, 0]]) {
   assert.equal(z.q, undefined, 'sin OUTPUT_ENABLE no puede quedar en Z');
 }
 console.log('SB_IO de salida: OK');
+
+// Fuentes de clock: PLL desde el puerto de 12 MHz (icepll -o 48: DIVR 0, DIVF 63, DIVQ 4) a través de
+// SB_GB, PLL desde el HFOSC con GENCLK_HALF, SB_LFOSC, y el error de dos clocks independientes.
+const clkSrc = async (v, top) => compile(await synth({ files: { [`${top}.v`]: v }, top }), top);
+{
+  const s = await clkSrc(`module p1(input wire clk12, output wire [7:0] q, output wire lock);
+    wire c, g;
+    SB_PLL40_PAD #(.FEEDBACK_PATH("SIMPLE"), .DIVR(4'b0000), .DIVF(7'b0111111), .DIVQ(3'b100), .FILTER_RANGE(3'b001))
+      pll (.PACKAGEPIN(clk12), .PLLOUTGLOBAL(c), .LOCK(lock), .RESETB(1'b1), .BYPASS(1'b0));
+    SB_GB gb (.USER_SIGNAL_TO_GLOBAL_BUFFER(c), .GLOBAL_BUFFER_OUTPUT(g));
+    reg [7:0] n = 8'd0;
+    always @(posedge g) n <= n + 8'd1;
+    assign q = n;
+  endmodule`, 'p1');
+  assert.equal(s.clock.kind, 'pll');
+  assert.equal(s.clock.hz, 48e6);
+  assert.ok(s.clockPorts.has('clk12'), 'el puerto de referencia no es un pin clickeable');
+  for (let i = 0; i < 5; i++) s.step();
+  assert.equal(s.read().q, 5);
+  assert.equal(s.read().lock, 1);
+}
+{
+  const s = await clkSrc(`module p2(output wire [7:0] q);
+    wire h, c;
+    SB_HFOSC #(.CLKHF_DIV("0b10")) osc (.CLKHFPU(1'b1), .CLKHFEN(1'b1), .CLKHF(h));
+    SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"), .DIVR(4'b0000), .DIVF(7'b0000111), .DIVQ(3'b000), .PLLOUT_SELECT("GENCLK_HALF"))
+      pll (.REFERENCECLK(h), .PLLOUTCORE(c), .RESETB(1'b1), .BYPASS(1'b0));
+    reg [7:0] n = 8'd0;
+    always @(posedge c) n <= n + 8'd1;
+    assign q = n;
+  endmodule`, 'p2');
+  assert.equal(s.clock.hz, 12e6 * 8 / 2, 'HFOSC/4 = 12 MHz, ×8, GENCLK_HALF');
+}
+{
+  const s = await clkSrc(`module l(output wire q);
+    wire c; reg r = 1'b0;
+    SB_LFOSC osc (.CLKLFPU(1'b1), .CLKLFEN(1'b1), .CLKLF(c));
+    always @(posedge c) r <= ~r;
+    assign q = r;
+  endmodule`, 'l');
+  assert.deepEqual([s.clock.kind, s.clock.hz], ['lfosc', 10e3]);
+}
+await assert.rejects(clkSrc(`module d(input wire clk12, output wire [1:0] q);
+    wire c; reg a = 1'b0, b = 1'b0;
+    SB_PLL40_PAD #(.DIVF(7'd63), .DIVQ(3'd4)) pll (.PACKAGEPIN(clk12), .PLLOUTCORE(c), .RESETB(1'b1), .BYPASS(1'b0));
+    always @(posedge c) a <= ~a;
+    always @(posedge clk12) b <= ~b;
+    assign q = {a, b};
+  endmodule`, 'd'), /two independent clocks/);
+console.log('PLL, SB_GB y SB_LFOSC: OK');
 process.exit(bad ? 1 : 0);

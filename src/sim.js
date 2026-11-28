@@ -1,5 +1,5 @@
 // Simulador por ciclos: compila el JSON word-level de Yosys (proc; flatten; tribuf; memory; opt) a JS.
-// Un paso = un período del clock principal (SB_HFOSC o un puerto). Los FF con otro clock (derivado,
+// Un paso = un período del clock principal (SB_HFOSC, SB_LFOSC, un PLL o un puerto). Los FF con otro clock (derivado,
 // con compuerta, un pulsador, un contador ripple) se disparan cuando su red tiene el flanco, en el
 // mismo paso y en cascada. Palabras de hasta 32 bits; x lee como 0. Las salidas de tres estados
 // llevan además un bit de habilitación por bit (readZ, zprobe).
@@ -28,7 +28,9 @@ const FF = new Set(['$dff', '$dffe', '$sdff', '$sdffe', '$sdffce', '$adff', '$ad
 const TRI = '$tribuf';
 const SKIP = new Set(['$scopeinfo']);
 // Primitivas iCE40 que quedan como caja negra (ver prims.v): sus salidas.
-const PRIM = { SB_HFOSC: ['CLKHF'], SB_IO: ['D_IN_0'], SB_RGBA_DRV: ['RGB0', 'RGB1', 'RGB2'] };
+const PLL_OUT = ['PLLOUTCORE', 'PLLOUTGLOBAL', 'LOCK'];
+const PRIM = { SB_HFOSC: ['CLKHF'], SB_LFOSC: ['CLKLF'], SB_IO: ['D_IN_0'], SB_RGBA_DRV: ['RGB0', 'RGB1', 'RGB2'],
+  SB_PLL40_CORE: PLL_OUT, SB_PLL40_PAD: PLL_OUT };
 
 const num = p => (typeof p === 'number' ? p : parseInt(String(p).replace(/[xz]/g, '0'), 2) >>> 0);
 
@@ -85,10 +87,18 @@ export function compile(json, top) {
       c._outs = Object.fromEntries(PRIM[c.type].filter(p => c.connections[p]).map(p => [p, newWord(`${name}.${p}`, c.connections[p])]));
       continue;
     }
+    if (c.type === 'SB_GB') continue;
     if (c.type.startsWith('$') && !UNARY[c.type] && !BINARY[c.type] && !FF.has(c.type) && c.type !== '$mux' && c.type !== '$pmux' && c.type !== TRI)
       throw new Error(t('unsupported cell: {0} ({1})', c.type, name));
     if (!c.type.startsWith('$')) throw new Error(t('unflattened module or primitive without a model: {0}', c.type));
     c._out = newWord(name, FF.has(c.type) ? c.connections.Q : c.connections.Y);
+  }
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [, c] of cells) if (c.type === 'SB_GB') {
+      const a = c.connections.USER_SIGNAL_TO_GLOBAL_BUFFER?.[0], y = c.connections.GLOBAL_BUFFER_OUTPUT?.[0];
+      if (typeof y === 'number' && src.has(a) && !src.has(y)) { src.set(y, src.get(a)); changed = true; }
+    }
   }
 
   // Expresión que arma un valor a partir de una lista de bits (agrupa tramos contiguos de una palabra).
@@ -116,13 +126,26 @@ export function compile(json, top) {
 
   // Celdas combinacionales -> {out, deps, code}
   const comb = [], ffs = [], rgba = new Set();
-  let osc = null;
+  // Fuentes de clock: palabra -> {kind, hz}. Los PLL se resuelven al final (necesitan su referencia).
+  const sources = new Map(), plls = [];
+  const wordInput = new Map(Object.entries(inputs).map(([k, v]) => [v.w, k]));
+  const PORT_HZ = 12e6;                                    // un puerto de clock: el oscilador de 12 MHz
   for (const [name, c] of cells) {
     deps.clear();
     const P = c.parameters ?? {};
+    if (c.type === 'SB_GB') continue;
     if (c.type === 'SB_HFOSC') {
       const div = String(P.CLKHF_DIV ?? '0b00').trim();
-      osc = { w: c._outs.CLKHF, hz: 48e6 / 2 ** (div.startsWith('0b') ? parseInt(div.slice(2), 2) : num(div)) };
+      if (c._outs.CLKHF !== undefined) sources.set(c._outs.CLKHF, { kind: 'hfosc', hz: 48e6 / 2 ** (div.startsWith('0b') ? parseInt(div.slice(2), 2) : num(div)) });
+      continue;
+    }
+    if (c.type === 'SB_LFOSC') {
+      if (c._outs.CLKLF !== undefined) sources.set(c._outs.CLKLF, { kind: 'lfosc', hz: 10e3 });
+      continue;
+    }
+    if (c.type === 'SB_PLL40_CORE' || c.type === 'SB_PLL40_PAD') {
+      if (c._outs.LOCK !== undefined) comb.push({ name: `${name}.LOCK`, out: c._outs.LOCK, deps: new Set(), code: '1' });
+      plls.push({ name, c, P });
       continue;
     }
     if (c.type === 'SB_IO' && c._pin !== undefined) {
@@ -216,19 +239,44 @@ export function compile(json, top) {
   // Clock principal: SB_HFOSC si algún FF lo usa; si no, el puerto con más FF. El resto de los
   // clocks se detectan por flanco (derived). Otro puerto que se llame clk sería un segundo
   // oscilador independiente: eso no se simula.
+  // PLL: fout = fref·(DIVF+1)/(DIVR+1), y /2^DIVQ con FEEDBACK_PATH SIMPLE (lo que calcula icepll).
+  const srcOf = b => sources.get(src.get(b)?.w);
+  const inputOf = b => wordInput.get(src.get(b)?.w);
+  const clockPorts = new Set();
+  for (const { name, c, P } of plls) {
+    const ref = (c.connections.REFERENCECLK ?? c.connections.PACKAGEPIN)?.[0];
+    const fref = srcOf(ref)?.hz ?? (inputOf(ref) !== undefined ? PORT_HZ : undefined);
+    if (fref === undefined) throw new Error(t('{0}: the PLL reference is neither a port nor an oscillator', name));
+    if (inputOf(ref) !== undefined) clockPorts.add(inputOf(ref));
+    const str = k => String(P[k] ?? '').trim().replace(/^"|"$/g, '');
+    let hz = fref * (num(P.DIVF ?? 0) + 1) / (num(P.DIVR ?? 0) + 1);
+    if ((str('FEEDBACK_PATH') || 'SIMPLE') === 'SIMPLE') hz /= 2 ** num(P.DIVQ ?? 0);
+    if (/HALF/.test(str('PLLOUT_SELECT') || str('PLLOUT_SELECT_PORTA'))) hz /= 2;
+    const out = { kind: 'pll', hz, ref: inputOf(ref) ?? srcOf(ref).kind };   // las dos salidas son la misma fuente
+    for (const k of ['PLLOUTCORE', 'PLLOUTGLOBAL']) if (c._outs[k] !== undefined) sources.set(c._outs[k], out);
+  }
+
+  // Clock principal: un oscilador o PLL si algún FF lo usa; si no, el puerto con más FF. El resto se
+  // detecta por flanco (derived). Dos fuentes independientes (otro oscilador, o un puerto clk) no.
   let clock = null, master = null;
-  const isOsc = b => osc && src.get(b)?.w === osc.w;
   if (ffs.length) {
-    master = ffs.find(f => isOsc(f.clk))?.clk;
+    master = ffs.find(f => srcOf(f.clk))?.clk;
     if (master === undefined) {
       const count = new Map();
-      for (const f of ffs) if (portBit.has(f.clk)) count.set(f.clk, (count.get(f.clk) ?? 0) + 1);
+      for (const f of ffs) if (inputOf(f.clk) !== undefined) count.set(f.clk, (count.get(f.clk) ?? 0) + 1);
       master = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     }
-    if (master === undefined) throw new Error(t("no FF clock comes from a port or SB_HFOSC (a clock made only by logic?)"));
-    clock = isOsc(master) ? { kind: 'hfosc', hz: osc.hz } : { kind: 'input', name: portBit.get(master)[0] };
-    for (const f of ffs) if (f.clk !== master && portBit.has(f.clk) && /clk|clock/i.test(portBit.get(f.clk)[0]))
-      throw new Error(t('two independent clocks ({0} and {1}): only one is simulated', clock.name ?? 'SB_HFOSC', portBit.get(f.clk)[0]));
+    if (master === undefined) throw new Error(t('no FF clock comes from a port, an oscillator or a PLL (a clock made only by logic?)'));
+    clock = srcOf(master) ? { ...srcOf(master) } : { kind: 'input', name: inputOf(master), hz: PORT_HZ };
+    if (clock.kind === 'input') clockPorts.add(clock.name);
+    const label = clock.name ?? clock.kind.toUpperCase();
+    for (const f of ffs) {
+      const other = srcOf(f.clk), port = inputOf(f.clk);
+      if (other && other !== srcOf(master))
+        throw new Error(t('two independent clocks ({0} and {1}): only one is simulated', label, other.kind.toUpperCase()));
+      if (f.clk !== master && port !== undefined && /clk|clock/i.test(port))
+        throw new Error(t('two independent clocks ({0} and {1}): only one is simulated', label, port));
+    }
   }
   const pos = ffs.filter(f => f.clk === master && f.pol === 1), neg = ffs.filter(f => f.clk === master && f.pol !== 1);
   const groups = new Map();                                // `${bit}:${pol}` -> FF con clock derivado
@@ -298,7 +346,7 @@ export function compile(json, top) {
   core.eval();
   core.init();
   return {
-    inputs, outputs: Object.keys(outputs), drivers, clock, words, s,
+    inputs, outputs: Object.keys(outputs), drivers, clock, clockPorts, words, s,
     stats: { comb: comb.length, ffs: ffs.length, derived: der.length, negedge: neg.length },
     set(name, v) { const i = inputs[name]; if (!i) throw new Error(t('no input {0}', name)); s[i.w] = v >>> 0 & mk(i.width); },
     eval: () => core.eval(), read: () => core.read(), readZ: () => core.readZ(),

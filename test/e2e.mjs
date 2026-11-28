@@ -12,7 +12,7 @@ const out = join(root, 'test', '_fixture');
 const proj = join(out, 'proj');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(proj, { recursive: true });
-for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
+for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz', 'pll']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } });
 await server.listen();
@@ -94,6 +94,13 @@ try {
   if (code !== '1001') fail(`keypad en Z: code ${code}, se esperaba 1001`);
   if (zcols < 2) fail('las columnas inactivas deberían verse en Z');
   console.log('keypad en Z: OK');
+
+  // PLL desde el puerto de 12 MHz: el log dice la frecuencia y el pin 20 no es un pulsador.
+  await correr('pll/top_pll.v');
+  const clk = (await page.textContent('#log')).split('\n').find(l => l.startsWith('Clock:'));
+  if (clk !== 'Clock: PLL at 48 MHz, from clk12 (12 MHz oscillator, OSC jumper).') fail(`pll: ${clk}`);
+  if ((await page.$eval('circle[data-pin="20"]', c => c.getAttribute('class'))).includes('entrada')) fail('pll: el pin 20 no debería ser clickeable');
+  console.log('pll: OK');
   console.log(await page.textContent('#estado'));
   await page.screenshot({ path: join(out, 'partes.png') });
 
