@@ -102,6 +102,7 @@ const ES = {
   'Switches': 'Llaves',
   'switch': 'llave',
   'pin {0}': 'pin {0}',
+  'push buttons (1 while held)': 'pulsadores (1 mientras se mantienen)',
   '{0}: the first bit shifted in ends up in 31.': '{0}: el primer bit que entra termina en el 31.',
   '{0}: bit 31 comes out first.': '{0}: el bit 31 sale primero.',
   // sim.js, project.js, synth.js

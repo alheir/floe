@@ -545,7 +545,12 @@ for (const [ev, down] of [['keydown', true], ['keyup', false]]) document.addEven
 
 function drawParts() {
   keypad = null;
-  const add = h('select', { onchange: e => { config.push(newPart(e.target.value)); restart(); } },
+  const add = h('select', { onchange: e => {
+    const p = newPart(e.target.value);
+    // Las cadenas llevan un id fijo (sr595, sr595_2…): las referencias de otras partes no cambian al sacar una.
+    if (p.kind === 'sr595' || p.kind === 'sr165') for (let n = 1; !p.id; n++) { const id = n > 1 ? `${p.kind}_${n}` : p.kind; if (!config.some(o => o.id === id)) p.id = id; }
+    config.push(p); restart();
+  } },
     h('option', { value: '', textContent: t('Add part…'), selected: true, disabled: true }),
     ...Object.entries(KINDS).map(([k, d]) => h('option', { value: k, textContent: t(d.label) })));
   const save = h('button', { textContent: t('Download upduino.json'), title: t('Save it in the top module folder and the parts load on their own'), onclick: saveParts });
@@ -597,13 +602,22 @@ const unit = (e, txt) => h('div', { className: 'unidad' }, e, h('span', { textCo
 function partCard(x, i) {
   const { c, part } = x, K = KINDS[c.kind];
   const opt = d => pinsFor(d).map(p => [p, `${p} · ${pinBit[p].key}`]);
-  // Un bit cableado a otra parte ("595.q[3]") se muestra como opción; no se ofrece para elegir a mano.
+  // Además de los pines, los bits de las cadenas: q de un 595 para lo que lee la parte, d de un 165 para lo que escribe.
+  const chainOpts = d => (c.kind === 'sr595' || c.kind === 'sr165' ? [] : config.filter(o => o.kind === (d.dir === 'out' ? 'sr595' : 'sr165')).map(o => {
+    const s = o.kind === 'sr595' ? 'q' : 'd';
+    return [`${o.name ?? t(KINDS[o.kind].label)} (${o.id})`, Array.from({ length: 32 }, (_, b) => `${o.id}.${s}[${b}]`)];
+  }));
   const wires = Object.entries(K.signals).filter(([s]) => c.pins[s]).map(([s, d]) => h('div', { className: 'cable' }, h('span', { textContent: s }),
-    ...c.pins[s].map((p, k) => h('label', {}, d.width > 1 ? (d.bits?.[k] ?? String(k)) : '',
-      h('select', { onchange: e => { c.pins[s][k] = e.target.value; restart(); } },
-        h('option', { value: '', textContent: '—' }),
-        ...(REF.test(p) ? [h('option', { value: p, textContent: p, selected: true })] : []),
-        ...opt(d).map(([v, txt]) => h('option', { value: v, textContent: txt, selected: p === v })))))));
+    ...c.pins[s].map((p, k) => {
+      const groups = chainOpts(d), known = groups.some(([, refs]) => refs.includes(p));
+      const o = v => h('option', { value: v, textContent: v, selected: p === v });
+      return h('label', {}, d.width > 1 ? (d.bits?.[k] ?? String(k)) : '',
+        h('select', { onchange: e => { c.pins[s][k] = e.target.value; restart(); } },
+          h('option', { value: '', textContent: '—' }),
+          ...(REF.test(p) && !known ? [o(p)] : []),                 // referencia a una cadena que no está
+          ...opt(d).map(([v, txt]) => h('option', { value: v, textContent: txt, selected: p === v })),
+          ...groups.map(([label, refs]) => h('optgroup', { label }, ...refs.map(o)))));
+    })));
   const used = s => c.pins[s].flatMap((p, k) => (p ? [k] : []));
   const label = k => String(c.opts.labels?.[k] ?? k);
   const check = (k, text, fn = restart) => h('label', {}, h('input', { type: 'checkbox', checked: !!c.opts[k], onchange: e => { c.opts[k] = e.target.checked; fn(); } }), ` ${text}`);
@@ -687,7 +701,7 @@ function partCard(x, i) {
       b.dataset.bit = k;
       return unit(b, label(k));
     });
-    body = [h('div', { className: 'llaves' }, ...btns)];
+    body = [h('div', { className: 'llaves' }, ...btns), h('div', { className: 'opts' }, check('momentary', t('push buttons (1 while held)')))];
   } else {
     const { svgD, segs } = digits();
     // Brillo según la fracción de tiempo encendido; con 4 dígitos multiplexados, 1/4 es el máximo normal.
@@ -700,9 +714,9 @@ function partCard(x, i) {
   }
   return h('section', { className: 'parte' },
     h('header', {}, h('b', { textContent: c.name ?? t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
-    // Cableada a bits de otras partes (placa portadora): el cableado es de la placa, en pocas líneas.
+    // Cableada a bits de una cadena: en pocas líneas; al abrirlo, los selectores para cambiarlo.
     Object.values(c.pins).flat().some(p => REF.test(p))
-      ? h('div', { className: 'nota crudo' }, ...wiringText(c).map(l => h('div', { textContent: l })))
+      ? h('details', { className: 'cableado', open: !!x.c.wiringOpen, ontoggle: e => { x.c.wiringOpen = e.target.open; } }, h('summary', { className: 'nota crudo' }, ...wiringText(c).map(l => h('div', { textContent: l }))), h('div', { className: 'cables' }, ...wires))
       : h('div', { className: 'cables' }, ...wires), ...body);
 }
 

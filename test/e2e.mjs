@@ -157,6 +157,13 @@ try {
   const chips = (await page.$$eval('.chips', e => e.map(x => [...x.querySelectorAll('.bit')].map(b => b.textContent).join(' ')))).join(' | ');
   if (!/led15.*led0/s.test(chips) || !chips.includes('seg.dp') || !chips.includes('row3')) fail(`cadena: el mapa de bits no nombra las partes: ${chips.slice(0, 200)}`);
   if (!(await page.textContent('#partes')).includes('led0..led15 ← out.q[16..31]')) fail('cadena: falta el cableado compacto');
+  // A mano: LEDs nuevos con un bit cableado a la cadena desde el selector (optgroup de la 595).
+  await page.selectOption('#partes .opts select', 'leds');
+  const nueva = page.locator('section.parte').last();
+  await nueva.locator('select').first().selectOption('out.q[19]');
+  await page.click('.llave[data-bit="3"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('section.parte')].at(-1).querySelector('.lampara')?.classList.contains('on'), null, { timeout: 10_000 })
+    .catch(() => fail('cadena: el LED cableado a mano a out.q[19] no prende con la llave 3'));
   console.log('cadena: OK');
 
   // Resistencias externas (clic derecho en el pin): nada = llave, R↑ = 1 en reposo, R↓ = 0 y 1 mientras se aprieta.
