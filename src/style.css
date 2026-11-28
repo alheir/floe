@@ -89,3 +89,4 @@ body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-
 .jumper .puente { fill: #e9ecef; display: none; }
 .jumper.cerrado .puente { display: inline; }
 .jumper:focus-visible { outline: 2px solid var(--accent); }
+.ondas { width: 100%; display: block; }

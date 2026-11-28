@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { synth } from '../../src/synth.js';
 import { compile } from '../../src/sim.js';
+import { toVcd } from '../../src/analyzer.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +68,34 @@ console.log('SB_IO de salida: OK');
   assert.equal(s3.read().y, 2);
 }
 console.log('pull-up del .pcf: OK');
+
+// Analizador: un contador de 3 bits y su entrada de habilitación, grabados ciclo a ciclo, y su VCD.
+{
+  const j = await synth({ files: { 'cnt.v': 'module cnt(input wire clk, input wire en, output reg [2:0] q = 0); always @(posedge clk) if (en) q <= q + 1; endmodule' }, top: 'cnt' });
+  const s4 = compile(j, 'cnt');
+  const sigs = [{ name: 'en', width: 1 }, { name: 'q', width: 3 }], lanes = sigs.map(() => ({ t: [], v: [], z: [] }));
+  const rec = s4.recorder(sigs.map(s => s.name), lanes);
+  let n = rec(0);
+  s4.set('en', 1);
+  for (let cy = 1; cy <= 10; cy++) { s4.step(); n += rec(cy); }
+  assert.deepEqual(lanes[0], { t: [0, 1], v: [0, 1], z: [0, 0], last: 1, lastZ: 0 });
+  assert.deepEqual(lanes[1].v, [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2]);
+  assert.equal(n, 2 + 11);
+  const vcd = toVcd('cnt', sigs, lanes, 12e6, 10);
+  assert.match(vcd, /\$var wire 3 " q \[2:0\] \$end/);
+  assert.match(vcd, /#83333\n1!\nb001 "\n/);               // ciclo 1 a 12 MHz = 83 333 ps
+  assert.ok(vcd.endsWith('#833333\n'));
+}
+// Con Z: un bus de 2 bits, uno en tres estados.
+{
+  const j = await synth({ files: { 'tz.v': 'module tz(input wire oe, output wire [1:0] p); assign p[0] = oe ? 1\'b1 : 1\'bz; assign p[1] = 1\'b0; endmodule' }, top: 'tz' });
+  const s5 = compile(j, 'tz'), sigs = [{ name: 'p', width: 2 }], lanes = [{ t: [], v: [], z: [] }];
+  const rec = s5.recorder(['p'], lanes);
+  rec(0); s5.set('oe', 1); s5.eval(); rec(1);
+  assert.deepEqual(lanes[0].z, [1, 0]);
+  assert.match(toVcd('tz', sigs, lanes, 12e6, 1), /#0\nb0z !\n#83333\nb01 !\n/);
+}
+console.log('analizador: OK');
 
 // Fuentes de clock: PLL desde el puerto de 12 MHz (icepll -o 48: DIVR 0, DIVF 63, DIVQ 4) a través de
 // SB_GB, PLL desde el HFOSC con GENCLK_HALF, SB_LFOSC, y el error de dos clocks independientes.

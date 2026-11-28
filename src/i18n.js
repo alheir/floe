@@ -105,6 +105,14 @@ const ES = {
   'module {0} is defined in several places with different content: {1}. List the right one in fuentes.f':
     'el módulo {0} está definido en varios lugares con contenido distinto: {1}. Listá el que corresponde en fuentes.f',
   'yosys produced no output:\n{0}': 'yosys no generó salida:\n{0}',
+  'Logic analyzer': 'Analizador lógico',
+  'Record': 'Grabar',
+  'Stop': 'Detener',
+  'Download VCD': 'Descargar VCD',
+  '{0} changes': '{0} cambios',
+  'Buffer full ({0} changes): recording stopped.': 'Memoria llena ({0} cambios): se detuvo la grabación.',
+  'Ports, cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.':
+    'Puertos, ciclo a ciclo. Grabar hace más lenta la simulación; el VCD se abre con Surfer.',
 };
 
 function initial() {

@@ -3,6 +3,7 @@ import { topCandidates, filesFor } from './project.js';
 import { UPDUINO, parsePcf } from './board.js';
 import { KINDS, uart, keypad as keypadPart, serial, seg7, decodeSerial } from './parts.js';
 import { t, lang, setLang } from './i18n.js';
+import { toVcd, draw } from './analyzer.js';
 
 const $ = id => document.getElementById(id);
 const svg = $('placa'), NS = 'http://www.w3.org/2000/svg';
@@ -27,7 +28,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
   $('idioma').value = lang;
-  if (sim) { $('pausa').textContent = t(running ? 'Pause' : 'Resume'); drawBoard(); drawParts(); }
+  if (sim) { $('pausa').textContent = t(running ? 'Pause' : 'Resume'); drawBoard(); drawParts(); drawAnalyzer(); }
 }
 $('idioma').addEventListener('change', e => { setLang(e.target.value); applyLang(); });
 if (/\/dev\/?$/.test(location.pathname)) document.body.classList.add('dev');
@@ -123,6 +124,8 @@ function start(fresh = false) {
   wireParts();
   drawBoard();
   drawParts();
+  rec = null; lanes = []; recN = 0;          // la grabación anterior era de la simulación vieja
+  drawAnalyzer();
   $('pausa').disabled = $('reiniciar').disabled = false;
   resume();
 }
@@ -162,12 +165,15 @@ function frame() {
     while (performance.now() - t0 < 12 && more()) {
       for (let k = 0; k < 64 && more(); k++) {
         credit -= CHUNK;
-        if (probe) {
+        if (probe || rec) {
           // Con partes, por ciclo: se las llama cuando cambia una salida que miran o cuando lo pidieron.
           for (let i = 0; i < CHUNK; i++) {
             sim.step(); cycles++;
-            const v = probe(), z = zprobe ? zprobe() : 0;
-            if (v !== last || z !== lastZ || cycles >= next) { last = v; lastZ = z; next = resolve(cycles, v, z); }
+            if (probe) {
+              const v = probe(), z = zprobe ? zprobe() : 0;
+              if (v !== last || z !== lastZ || cycles >= next) { last = v; lastZ = z; next = resolve(cycles, v, z); }
+            }
+            if (rec && (recN += rec(cycles)) > REC_MAX) recStop(true);
           }
         } else { for (let i = 0; i < CHUNK; i++) sim.step(); cycles += CHUNK; }
         const o = sim.read();
@@ -277,6 +283,7 @@ function render(samples) {
     if (pinEls[pin]) { pinEls[pin].c.classList.toggle('on', !z && duty > 0.5); pinEls[pin].c.classList.toggle('z', z); }
   }
   for (const x of inst) x.paint?.();
+  paintWave();
   const ch = v => Math.round(40 + 215 * v);
   $('led').setAttribute('fill', `rgb(${ch(rgb.red)}, ${ch(rgb.green)}, ${ch(rgb.blue)})`);
   const simT = cycles / hz, wall = (performance.now() - wallT0) / 1000;
@@ -483,6 +490,51 @@ function partCard(x, i) {
   return h('section', { className: 'parte' },
     h('header', {}, h('b', { textContent: t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
     h('div', { className: 'cables' }, ...wires), ...body);
+}
+
+// ---------- analizador lógico ----------
+// Graba los puertos (sin los de clock) ciclo a ciclo mientras está activo. Sobrevive a Reiniciar
+// encendido o apagado, pero los datos son de la simulación actual.
+const REC_MAX = 2e6;                          // cambios en total; después se detiene
+const WINDOWS = [[100e-6, '100 µs'], [1e-3, '1 ms'], [10e-3, '10 ms'], [100e-3, '100 ms'], [1, '1 s']];
+let recording = false, rec = null, recN = 0, recEnd = 0, recFull = false, sigs = [], lanes = [], win = 10e-3, wave = null;
+
+function recStart() {
+  sigs = [...Object.keys(sim.inputs).filter(n => !sim.clockPorts.has(n)), ...sim.outputs].map(name => ({ name, width: widthOf(name) }));
+  lanes = sigs.map(() => ({ t: [], v: [], z: [] }));
+  rec = sim.recorder(sigs.map(s => s.name), lanes);
+  recN = rec(cycles); recFull = false;
+}
+function recStop(full = false) { rec = null; recEnd = cycles; recFull = full; if (full) recording = false; drawAnalyzer(); }
+
+function paintWave() {
+  if (!wave || !lanes.length) return;
+  const end = rec ? cycles : recEnd;
+  draw(wave.cv, sigs, lanes, Math.max(0, end - win * hz), end);
+  wave.note.textContent = recFull ? t('Buffer full ({0} changes): recording stopped.', recN) : t('{0} changes', recN);
+}
+
+function drawAnalyzer() {
+  if (!sim?.clock) { $('analizador').replaceChildren(); wave = null; return; }
+  if (recording && !rec) recStart();
+  const toggle = h('button', { textContent: t(recording ? 'Stop' : 'Record'), onclick: () => {
+    recording = !recording;
+    if (recording) { recStart(); drawAnalyzer(); } else recStop();
+  } });
+  const sel = h('select', { onchange: e => { win = +e.target.value; paintWave(); } },
+    ...WINDOWS.map(([s, txt]) => h('option', { value: s, textContent: txt, selected: s === win })));
+  const vcd = h('button', { textContent: t('Download VCD'), disabled: !lanes.length, onclick: () => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([toVcd(top.module, sigs, lanes, hz, rec ? cycles : recEnd)])), download: `${top.module}.vcd` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } });
+  wave = { cv: h('canvas', { className: 'ondas' }), note: h('span', { className: 'nota' }) };
+  $('analizador').replaceChildren(h('section', { className: 'parte' },
+    h('header', {}, h('b', { textContent: t('Logic analyzer') })),
+    h('div', { className: 'opts' }, toggle, sel, vcd, wave.note),
+    h('div', { className: 'nota', textContent: t('Ports, cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.') }),
+    wave.cv));
+  paintWave();
 }
 
 applyLang();

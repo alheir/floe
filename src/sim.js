@@ -363,6 +363,16 @@ export function compile(json, top, pullups = {}) {
       const bits = refs.map(r => outputs[r.name][r.i]);
       return tri(bits) ? new Function('s', `return ${zExpr(bits)};`).bind(null, s) : null;
     },
+    // Analizador: rec(cy) anota en lanes[i] ({t: [], v: [], z: []}) el valor del puerto names[i] y sus
+    // bits en Z, si cambiaron. Devuelve cuántos cambios anotó. La primera llamada anota todos.
+    recorder(names, lanes) {
+      const body = names.map((n, i) => {
+        const z = !inputs[n] && tri(outputs[n]) ? zExpr(outputs[n]) : '0';
+        return `v = ${inputs[n] ? `s[${inputs[n].w}]` : gather(outputs[n])}; z = ${z}; l = L[${i}];
+        if (v !== l.last || z !== l.lastZ) { l.last = v; l.lastZ = z; l.t.push(cy); l.v.push(v); l.z.push(z); k++; }`;
+      }).join('\n');
+      return new Function('s', 'L', 'cy', `let v, z, l, k = 0;\n${body}\nreturn k;`).bind(null, s, lanes);
+    },
     // Un período del clock principal: con las entradas ya puestas, flancos y re-evaluación.
     step: () => core.step(),
   };
