@@ -116,6 +116,10 @@ const ES = {
     'Ciclo a ciclo. Grabar hace más lenta la simulación; el VCD se abre con Surfer.',
   'Add signal… (u_fsm.state)': 'Agregar señal… (u_fsm.estado)',
   'ports only': 'sólo los puertos',
+  'Live': 'En vivo',
+  'Follow the last cycle again': 'Volver a seguir el último ciclo',
+  'Wheel: zoom · drag: move · hover: values': 'Rueda: zoom · arrastrar: mover · pasar el mouse: valores',
+  'cycle {0}': 'ciclo {0}',
 };
 
 function initial() {

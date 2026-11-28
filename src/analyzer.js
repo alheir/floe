@@ -40,6 +40,15 @@ function at(t, c) {
 // Bits del más significativo al menos, con z donde están en alta impedancia.
 const bits = (v, z, w) => Array.from({ length: w }, (_, b) => ((z >>> (w - 1 - b)) & 1 ? 'z' : (v >>> (w - 1 - b)) & 1)).join('');
 const hex = (v, w) => v.toString(16).toUpperCase().padStart(Math.ceil(w / 4), '0');
+// Texto del cambio k de una señal: nombre de estado, hex (buses), 0/1, Z o bits con z.
+function fmt(s, { v, z }, k) {
+  const all = s.width >= 32 ? 0xffffffff : 2 ** s.width - 1;
+  return z[k] === all ? (s.width > 1 ? 'Z' : 'z') : z[k] ? bits(v[k], z[k], s.width) : s.states?.get(v[k]) ?? (s.width > 1 ? hex(v[k], s.width) : String(v[k] & 1));
+}
+// Valor de una señal en el ciclo c ('' antes de empezar a grabar).
+export const valueAt = (s, lane, c) => { const k = at(lane.t, c); return k < 0 ? '' : fmt(s, lane, k); };
+// Tiempo legible: 12.345 µs, 3.2100 ms, 1.234567 s.
+export const fmtTime = sec => (sec < 1e-3 ? `${(sec * 1e6).toFixed(3)} µs` : sec < 1 ? `${(sec * 1e3).toFixed(4)} ms` : `${sec.toFixed(6)} s`);
 
 // VCD para Surfer/GTKWave, en ps desde start (el ciclo en que empezó la grabación) hasta end.
 export function toVcd(top, sigs, lanes, hz, start, end) {
@@ -71,7 +80,8 @@ export function toVcd(top, sigs, lanes, hz, start, end) {
 
 // Tira de [c0, c1] ciclos. Una columna de píxel por paso: el costo no depende de cuántos cambios haya.
 // Si en una columna hubo más de un cambio, se dibuja una barra vertical (actividad).
-export function draw(cv, sigs, lanes, c0, c1) {
+// cur: x del cursor (px del canvas) o null. Devuelve {NW, cyc}: dónde empieza la onda y x -> ciclo.
+export function draw(cv, sigs, lanes, c0, c1, cur = null) {
   const LH = 22, dpr = devicePixelRatio || 1;
   const W = cv.clientWidth, H = sigs.length * LH + 4;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.height = `${H}px`; }
@@ -86,13 +96,13 @@ export function draw(cv, sigs, lanes, c0, c1) {
     const y0 = 4 + i * LH, hi = y0 + 3, lo = y0 + LH - 5, mid = (hi + lo) / 2;
     g.fillStyle = fg;
     g.fillText(s.name, 2, mid);
-    const { t, v, z } = lanes[i], all = s.width >= 32 ? 0xffffffff : 2 ** s.width - 1;
+    const { t, v, z } = lanes[i];
     g.strokeStyle = wave;
     g.beginPath();
     let pk = at(t, cyc(0)), segX = NW, segK = pk;
     const label = (x1) => {
       if (s.width === 1 || segK < 0) return;
-      const txt = z[segK] === all ? 'Z' : z[segK] ? bits(v[segK], z[segK], s.width) : s.states?.get(v[segK]) ?? hex(v[segK], s.width);
+      const txt = fmt(s, lanes[i], segK);
       if (g.measureText(txt).width + 6 < x1 - segX) { g.fillStyle = fg; g.fillText(txt, segX + 3, mid); }
     };
     for (let x = 0; x <= PW; x++) {
@@ -118,4 +128,17 @@ export function draw(cv, sigs, lanes, c0, c1) {
     g.beginPath(); g.moveTo(0, y0 + LH - 1); g.lineTo(W, y0 + LH - 1); g.stroke();
     g.globalAlpha = 1;
   });
+  if (cur !== null && cur >= NW) {
+    const c = cyc(cur - NW);
+    g.strokeStyle = fg;
+    g.beginPath(); g.moveTo(cur + 0.5, 0); g.lineTo(cur + 0.5, H); g.stroke();
+    sigs.forEach((s, i) => {
+      const txt = valueAt(s, lanes[i], c);
+      if (!txt) return;
+      const w = g.measureText(txt).width + 6, x = cur + 4 + w > W ? cur - 4 - w : cur + 4, y = 4 + i * LH + (LH - 2) / 2;
+      g.fillStyle = css.getPropertyValue('--bg'); g.fillRect(x, y - 7, w, 14);
+      g.fillStyle = fg; g.fillText(txt, x + 3, y);
+    });
+  }
+  return { NW, cyc: x => cyc(x - NW) };
 }

@@ -90,6 +90,18 @@ try {
   if (!vcd.includes('$var wire 1 ! btn $end') || !/\n0!\n[^]*\n1!\n/.test(vcd) || !/\$var wire 1 (\S+) led_red \$end/.test(vcd) || !/\$var wire 1 \S+ on \$end/.test(vcd)) fail(`analizador: VCD inesperado\n${vcd.slice(0, 400)}`);
   console.log(`analizador: OK (${nota})`);
 
+  // Cursor, zoom con la rueda y vuelta a «Live».
+  const box = await page.locator('#analizador canvas').boundingBox();
+  await page.mouse.move(box.x + box.width - 20, box.y + 10);
+  const cur = await page.textContent('#analizador .cursor');
+  if (!/^t = [\d.]+ (µs|ms|s) \(cycle \d+\).*btn=1.*led_red=0.*on=0/.test(cur)) fail(`cursor: ${cur}`);
+  if (await page.isVisible('#analizador button:text("Live")')) fail('«Live» no debería verse antes del zoom');
+  await page.mouse.wheel(0, -300);
+  await page.waitForSelector('#analizador button:text("Live")', { state: 'visible' });
+  await page.click('#analizador button:text("Live")');
+  await page.waitForSelector('#analizador button:text("Live")', { state: 'hidden' });
+  console.log('cursor y zoom: OK');
+
   // Eco: lo que se manda por rx vuelve por tx a la terminal.
   await correr('echo/top_echo.v');
   await page.fill('.enviar', 'hello 123');

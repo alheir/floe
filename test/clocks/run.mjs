@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { synth } from '../../src/synth.js';
 import { compile } from '../../src/sim.js';
-import { toVcd, stateNames } from '../../src/analyzer.js';
+import { toVcd, stateNames, valueAt } from '../../src/analyzer.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -126,6 +126,9 @@ module hf(output wire led); wire clk;
   rec(0); s6.set('go', 1);
   for (let cy = 1; cy <= 4; cy++) { s6.step(); rec(cy); }
   assert.deepEqual(lanes[1].v, [0, 1, 2, 0, 1]);
+  const st = { ...sigs[1], states };
+  assert.deepEqual([-1, 0, 1, 2.5, 9].map(c => valueAt(st, lanes[1], c)), ['', 'IDLE', 'RUN', 'DONE', 'RUN']);
+  assert.equal(valueAt(sigs[0], lanes[0], 1), '1');
   assert.match(toVcd('ft', sigs, lanes, 12e6, 0, 4), /\$scope module ft \$end\n\$var wire 1 ! busy \$end\n\$scope module u \$end\n\$var wire 2 " estado \[1:0\] \$end\n\$upscope \$end\n\$upscope \$end\n\$enddefinitions/);
 }
 console.log('analizador: OK');

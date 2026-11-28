@@ -3,7 +3,7 @@ import { topCandidates, filesFor } from './project.js';
 import { UPDUINO, parsePcf } from './board.js';
 import { KINDS, uart, keypad as keypadPart, serial, seg7, decodeSerial } from './parts.js';
 import { t, lang, setLang } from './i18n.js';
-import { toVcd, draw, stateNames } from './analyzer.js';
+import { toVcd, draw, stateNames, valueAt, fmtTime } from './analyzer.js';
 
 const $ = id => document.getElementById(id);
 const svg = $('placa'), NS = 'http://www.w3.org/2000/svg';
@@ -126,7 +126,7 @@ function start(fresh = false) {
   wireParts();
   drawBoard();
   drawParts();
-  rec = null; sigs = []; lanes = []; recN = 0;   // la grabación anterior era de la simulación vieja
+  rec = null; sigs = []; lanes = []; recN = 0; view = null;   // la grabación anterior era de la simulación vieja
   setSignals(chosen ?? ports());
   drawAnalyzer();
   $('pausa').disabled = $('reiniciar').disabled = false;
@@ -527,11 +527,44 @@ function recStart() {
 }
 function recStop(full = false) { rec = null; recEnd = cycles; recFull = full; if (full) recording = false; drawAnalyzer(); }
 
+// view: [c0, c1] fijo después de hacer zoom o arrastrar; null = sigue al último ciclo (en vivo).
+let view = null, cursorX = null, geo = null;
+const span = () => { const end = rec ? cycles : recEnd; return view ?? [Math.max(0, end - win * hz), end]; };
+
 function paintWave() {
   if (!wave) return;
-  const end = rec ? cycles : recEnd;
-  draw(wave.cv, sigs, lanes, Math.max(0, end - win * hz), end);
+  const [c0, c1] = span();
+  geo = draw(wave.cv, sigs, lanes, c0, c1, cursorX);
   wave.note.textContent = recFull ? t('Buffer full ({0} changes): recording stopped.', recN) : t('{0} changes', recN);
+  wave.live.hidden = !view;
+  const c = cursorX !== null && cursorX >= geo.NW ? geo.cyc(cursorX) : null;
+  wave.cur.textContent = c === null ? t('Wheel: zoom · drag: move · hover: values') : `t = ${fmtTime(c / hz)} (${t('cycle {0}', Math.floor(c))})  ` +
+    sigs.map((x, i) => `${x.name}=${valueAt(x, lanes[i], c)}`).filter(x => !x.endsWith('=')).join('  ');
+}
+
+// Rueda: zoom alrededor del mouse. Arrastrar: mover. Al tocarla, la vista deja de seguir al último ciclo.
+function bindWave(cv) {
+  const xOf = e => e.clientX - cv.getBoundingClientRect().left;
+  let drag = null;
+  cv.addEventListener('wheel', e => {
+    if (!geo) return;
+    e.preventDefault();
+    const [c0, c1] = span(), c = geo.cyc(Math.max(geo.NW, xOf(e))), f = e.deltaY > 0 ? 1.25 : 0.8;
+    if (f < 1 && c1 - c0 < 16) return;                    // tope: unos pocos ciclos en todo el ancho
+    view = [Math.max(0, c - (c - c0) * f), c + (c1 - c) * f];
+    paintWave();
+  }, { passive: false });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drag = { x: xOf(e), v: span() }; });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('pointermove', e => {
+    cursorX = xOf(e);
+    if (drag && geo) {
+      const [c0, c1] = drag.v, d = Math.min(c0, ((xOf(e) - drag.x) * (c1 - c0)) / (cv.clientWidth - geo.NW));
+      if (d) view = [c0 - d, c1 - d];
+    }
+    paintWave();
+  });
+  cv.addEventListener('pointerleave', () => { cursorX = null; paintWave(); });
 }
 
 function drawAnalyzer() {
@@ -540,9 +573,9 @@ function drawAnalyzer() {
   const names = sigs.map(x => x.name);
   const toggle = h('button', { textContent: t(recording ? 'Stop' : 'Record'), onclick: () => {
     recording = !recording;
-    if (recording) { recStart(); drawAnalyzer(); } else recStop();
+    if (recording) { view = null; recStart(); drawAnalyzer(); } else recStop();
   } });
-  const sel = h('select', { onchange: e => { win = +e.target.value; paintWave(); } },
+  const sel = h('select', { onchange: e => { win = +e.target.value; view = null; paintWave(); } },
     ...WINDOWS.map(([s, txt]) => h('option', { value: s, textContent: txt, selected: s === win })));
   const vcd = h('button', { textContent: t('Download VCD'), disabled: !lanes.some(l => l.t.length), onclick: () => {
     const a = h('a', { href: URL.createObjectURL(new Blob([toVcd(top.module, sigs, lanes, hz, recT0, rec ? cycles : recEnd)])), download: `${top.module}.vcd` });
@@ -559,13 +592,15 @@ function drawAnalyzer() {
   const chips = names.map((n, i) => h('button', { className: 'chip', textContent: `${n} ×`, title: t('Remove'),
     onclick: () => pick(names.filter((_, k) => k !== i)) }));
   const reset = h('button', { className: 'chip', textContent: t('ports only'), onclick: () => pick(ports()) });
-  wave = { cv: h('canvas', { className: 'ondas' }), note: h('span', { className: 'nota' }) };
+  wave = { cv: h('canvas', { className: 'ondas' }), note: h('span', { className: 'nota' }), cur: h('div', { className: 'nota cursor' }),
+    live: h('button', { textContent: t('Live'), title: t('Follow the last cycle again'), onclick: () => { view = null; paintWave(); } }) };
+  bindWave(wave.cv);
   $('analizador').replaceChildren(h('section', { className: 'parte' },
     h('header', {}, h('b', { textContent: t('Logic analyzer') })),
-    h('div', { className: 'opts' }, toggle, sel, vcd, wave.note),
+    h('div', { className: 'opts' }, toggle, sel, wave.live, vcd, wave.note),
     h('div', { className: 'opts' }, ...chips, add, h('datalist', { id: 'redes' }, ...avail.map(n => h('option', { value: n }))), reset),
     h('div', { className: 'nota', textContent: t('Cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.') }),
-    wave.cv));
+    wave.cv, wave.cur));
   paintWave();
 }
 
