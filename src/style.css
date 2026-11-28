@@ -36,7 +36,15 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .pcb { fill: var(--pcb); stroke: var(--pcb-line); }
 .pin { fill: var(--pin-off); stroke: #000; stroke-width: 1; }
 .pin.usado { fill: var(--pin); }
-.pin.alim { fill: #333; }
+.pin.gnd { fill: #111; stroke: #555; }
+.pin.v5 { fill: #c92a2a; }
+.pin.v33 { fill: #e8590c; }
+.pin.pwr, .pin.cfg { fill: #3a3f44; stroke: #666; }
+.pin.flash { fill: #575247; }
+.num.esp { fill: #8a8f96; }
+.usb { fill: #b8bcc2; stroke: #6b6f75; }
+.chip { fill: #111316; stroke: #4a4f55; }
+.chiptxt { fill: #8a8f96; font-size: 10px; font-family: var(--mono); }
 .pin.on { fill: var(--on); }
 .pin.z { fill: var(--pcb); stroke: var(--pin); stroke-dasharray: 2 2; }
 .pin.entrada { cursor: pointer; stroke: var(--accent); stroke-width: 2; }

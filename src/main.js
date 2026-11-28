@@ -138,18 +138,28 @@ function frame() {
 const pinEls = {};       // número de pin -> {circle, label}
 function drawBoard() {
   svg.replaceChildren();
-  el('rect', { class: 'pcb', x: 200, y: 20, width: 240, height: 560, rx: 10 });
-  el('text', { class: 'titulo', x: 320, y: 570, 'text-anchor': 'middle' }, svg, UPDUINO.name);
-  const led = el('circle', { id: 'led', cx: 320, cy: 70, r: 16, fill: '#222', stroke: '#888' });
-  el('text', { class: 'num', x: 320, y: 100, 'text-anchor': 'middle' }, svg, t('RGB LED'));
+  const Y0 = 66, DY = 22, rows = UPDUINO.headers[0].length, H = Y0 + rows * DY;
+  svg.setAttribute('viewBox', `0 0 640 ${H + 24}`);
+  el('rect', { class: 'usb', x: 296, y: 6, width: 48, height: 26, rx: 3 });
+  el('text', { class: 'num', x: 320, y: 23, 'text-anchor': 'middle' }, svg, 'USB');
+  el('rect', { class: 'pcb', x: 200, y: 26, width: 240, height: H - 26, rx: 10 });
+  const led = el('circle', { id: 'led', cx: 320, cy: 74, r: 14, fill: '#222', stroke: '#888' });
+  el('text', { class: 'num', x: 320, y: 102, 'text-anchor': 'middle' }, svg, t('RGB LED'));
   led.dataset.r = led.dataset.g = led.dataset.b = 0;
+  el('rect', { class: 'chip', x: 280, y: H / 2 - 40, width: 80, height: 80, rx: 3 });
+  el('text', { class: 'chiptxt', x: 320, y: H / 2 + 4, 'text-anchor': 'middle' }, svg, UPDUINO.chip);
+  el('text', { class: 'titulo', x: 320, y: H - 12, 'text-anchor': 'middle' }, svg, UPDUINO.name);
 
-  UPDUINO.headers.forEach((h, col) => {
+  UPDUINO.headers.forEach((pins, col) => {
     const x = col ? 415 : 225;
-    h.pins.forEach((pin, row) => {
-      const y = 70 + row * 25;
-      const c = el('circle', { class: `pin${pin === '-' ? ' alim' : ''}`, cx: x, cy: y, r: 7, 'data-pin': pin });
-      el('text', { class: 'num', x: col ? x - 12 : x + 12, y: y + 3, 'text-anchor': col ? 'end' : 'start' }, svg, pin === '-' ? 'pwr' : pin);
+    pins.forEach((pin, row) => {
+      const y = Y0 + row * DY;
+      const sp = UPDUINO.special[pin];
+      const kind = sp ? ` ${sp[0]}` : UPDUINO.flash.includes(pin) ? ' flash' : '';
+      const c = el('circle', { class: `pin${kind}`, cx: x, cy: y, r: 6.5, 'data-pin': pin });
+      el('title', {}, c, sp ? t(sp[1]) : [t('FPGA pin {0}', pin), UPDUINO.global[pin] && t('global clock input {0}', UPDUINO.global[pin]),
+        UPDUINO.flash.includes(pin) && t('shared with the SPI flash')].filter(Boolean).join(' · '));
+      el('text', { class: `num${sp ? ' esp' : ''}`, x: col ? x - 11 : x + 11, y: y + 3, 'text-anchor': col ? 'end' : 'start' }, svg, pin);
       const use = pinBit[pin];
       if (!use) return;
       c.classList.add('usado');
