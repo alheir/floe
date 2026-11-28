@@ -40,6 +40,23 @@ $('carpeta').addEventListener('change', async e => {
   fs = {};
   for (const f of e.target.files) if (/\.(v|f|hex|mem|pcf)$|^upduino\.json$/.test(f.name) && !/\/(_build|node_modules|\.git)\//.test(f.webkitRelativePath))
     fs[f.webkitRelativePath.split('/').slice(1).join('/')] = await f.text();
+  useFs();
+});
+// Ejemplo incluido (public/examples/demo): teclado, display serie, UART, LED y FSM, sin abrir carpeta.
+const DEMO = ['top_demo.v', 'top_demo.pcf', 'upduino.json'];
+$('ejemplo').addEventListener('click', async () => {
+  try {
+    const texts = await Promise.all(DEMO.map(async f => {
+      const r = await fetch(new URL(`examples/demo/${f}`, document.baseURI));
+      if (!r.ok) throw new Error(`${f}: ${r.status}`);
+      return r.text();
+    }));
+    fs = Object.fromEntries(DEMO.map((f, i) => [`demo/${f}`, texts[i]]));
+    useFs();
+    $('correr').click();
+  } catch (e) { log(e.message, true); }
+});
+function useFs() {
   tops = topCandidates(fs);
   const sel = $('top');
   sel.innerHTML = '';
@@ -47,7 +64,7 @@ $('carpeta').addEventListener('change', async e => {
   sel.disabled = $('correr').disabled = $('chip').disabled = !tops.length;
   $('reporte').replaceChildren();
   log(t('{0} files, {1} top candidates.', Object.keys(fs).length, tops.length));
-});
+}
 // El reporte del chip es de un top: al elegir otro, deja de valer.
 $('top').addEventListener('change', () => $('reporte').replaceChildren());
 

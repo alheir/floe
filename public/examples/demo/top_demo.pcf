@@ -1,0 +1,16 @@
+set_io btn       2
+set_io led_green 39
+set_io led_blue  40
+set_io led_red   41
+set_io col[0]    31
+set_io col[1]    37
+set_io col[2]    34
+set_io col[3]    43
+set_io row[0]    36
+set_io row[1]    42
+set_io row[2]    38
+set_io row[3]    28
+set_io data      25
+set_io clk_ser   26
+set_io data_en   27
+set_io tx        4

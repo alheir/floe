@@ -1,0 +1,8 @@
+{
+  "parts": [
+    { "kind": "keypad", "pins": { "col": ["31", "37", "34", "43"], "row": ["36", "42", "38", "28"] } },
+    { "kind": "serial", "pins": { "data": ["25"], "clk": ["26"], "latch": ["27"], "en": ["27"] } },
+    { "kind": "uart", "pins": { "tx": ["4"], "rx": [""] }, "opts": { "baud": 115200, "crlf": false } }
+  ],
+  "signals": ["btn", "row", "col", "state", "tx", "data_en"]
+}

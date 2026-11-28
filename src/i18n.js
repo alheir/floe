@@ -3,6 +3,7 @@
 const ES = {
   // index.html
   'Open folder…': 'Abrir carpeta…',
+  'Load example': 'Cargar ejemplo',
   '(open a folder first)': '(primero abrí una carpeta)',
   'Synthesize and run': 'Sintetizar y correr',
   'Pause': 'Pausa',
@@ -23,7 +24,7 @@ const ES = {
     'Flechas: hacia la placa = entrada, hacia afuera = salida. Las entradas se clickean en el pin o en su nombre.',
   'With pull-up (PULLUP in SB_IO or -pullup yes in the .pcf) it reads 1 and 0 while held, like a button to GND; without it, each click toggles it, like a switch.':
     'Con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf) lee 1, y 0 mientras se mantiene apretada, como un pulsador a GND; sin pull-up, cada clic la cambia, como una llave.',
-  'Open the project folder (the one with the .v and the .pcf).': 'Abrí la carpeta del proyecto (la que tiene los .v y el .pcf).',
+  'Open the project folder (the one with the .v and the .pcf), or try Load example.': 'Abrí la carpeta del proyecto (la que tiene los .v y el .pcf), o probá Cargar ejemplo.',
   'Choose the top module and click Synthesize and run.': 'Elegí el módulo top y apretá Sintetizar y correr.',
   'Use the input pins on the board; parts (UART, keypad, displays) and the logic analyzer show up here.':
     'Usá los pines de entrada de la placa; las partes (UART, teclado, displays) y el analizador lógico aparecen acá.',

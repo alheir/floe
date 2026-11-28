@@ -51,6 +51,17 @@ try {
   if ((await page.textContent('#correr')) !== 'Sintetizar y correr') fail('el selector de idioma no pasó a español');
   await page.selectOption('#idioma', 'en');
 
+  // Ejemplo incluido: sin carpeta, teclas -> display serie y terminal; el analizador ofrece "state".
+  await page.click('#ejemplo');
+  await page.waitForFunction(() => { const l = document.querySelector('#log'); return l.className === 'err' || /synthesized in/.test(l.textContent); }, null, { timeout: 120_000 });
+  if (!/from upduino\.json/.test(await page.textContent('#log'))) fail(`ejemplo: ${await page.textContent('#log')}`);
+  for (const k of ['1', 'A']) await hold(page.locator('.tecla', { hasText: k }), 400), await page.waitForTimeout(400);
+  await shows([0, 0, 0x06, 0x77], 'ejemplo');
+  await page.waitForFunction(() => document.querySelector('.term').textContent === '1A', null, { timeout: 10_000 })
+    .catch(async () => fail(`ejemplo: la terminal muestra ${JSON.stringify(await page.textContent('.term'))}`));
+  if (!(await page.textContent('#analizador')).includes('state')) fail('ejemplo: el analizador no ofrece state');
+  console.log('ejemplo: OK');
+
   await page.setInputFiles('#carpeta', proj);
   await page.waitForFunction(() => document.querySelector('#top').options.length > 1);
 
