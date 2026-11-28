@@ -21,6 +21,9 @@ sus bits en lugar de a un pin: `"out.q[12]"` es la salida 12 de la cadena `out`,
 entrada 7 de la cadena `in`. `"clockPin": "35"` dice que el oscilador de la placa llega a ese pin.
 Ejemplo en `test/chain/`.
 
+Resistencias externas: clic derecho en un pin de entrada pone un pull-up o un pull-down externo
+(`"pulls": {"2": "down"}` en `upduino.json`). Con pull-down el pin es un pulsador a 3V3.
+
 Analizador lógico: graba ciclo a ciclo los puertos y las señales internas que se elijan (el estado
 de una FSM aparece con el nombre de su `localparam`), con zoom, cursor y exportación a VCD para
 Surfer o GTKWave. «Tiempo real (1×)» frena la simulación a la velocidad de la placa.

@@ -25,8 +25,8 @@ const ES = {
   'none': 'ninguna',
   'Arrows: into the board = input, out of it = output. Click an input on its pin or its name.':
     'Flechas: hacia la placa = entrada, hacia afuera = salida. Las entradas se clickean en el pin o en su nombre.',
-  'With pull-up (PULLUP in SB_IO or -pullup yes in the .pcf) it reads 1 and 0 while held, like a button to GND; without it, each click toggles it, like a switch.':
-    'Con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf) lee 1, y 0 mientras se mantiene apretada, como un pulsador a GND; sin pull-up, cada clic la cambia, como una llave.',
+  'With pull-up (PULLUP in SB_IO, -pullup yes in the .pcf or external) it is a button to GND: 1, and 0 while held. With an external pull-down, a button to 3V3: 0, and 1 while held. With neither, each click toggles it, like a switch. Right-click a pin to add an external pull-up or pull-down (R↑, R↓).':
+    'Con pull-up (PULLUP en SB_IO, -pullup yes en el .pcf o externo) es un pulsador a GND: 1, y 0 mientras se mantiene. Con pull-down externo, un pulsador a 3V3: 0, y 1 mientras se mantiene. Sin ninguno, cada clic la cambia, como una llave. Clic derecho en un pin agrega un pull-up o pull-down externo (R↑, R↓).',
   'Open the project folder (the one with the .v and the .pcf), or try Load example.': 'Abrí la carpeta del proyecto (la que tiene los .v y el .pcf), o probá Cargar ejemplo.',
   'Choose the top module and click Synthesize and run.': 'Elegí el módulo top y apretá Sintetizar y correr.',
   'Use the input pins on the board; parts (UART, keypad, displays) and the logic analyzer show up here.':

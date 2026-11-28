@@ -107,6 +107,8 @@ $('correr').addEventListener('click', async () => {
     // Mismos nombres de archivo que ve Yosys (los de lib llevan lib_), para cruzarlos con el src de cada red.
     top.states = stateNames({ ...files, ...Object.fromEntries(Object.entries(lib).map(([f, c]) => [`lib_${f}`, c])) });
     top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
+    // Resistencias externas por pin ({"12": "down"}): van antes de compilar (un pull-up fija el valor inicial).
+    try { top.pulls = { ...JSON.parse(top.saved ?? '{}').pulls }; } catch { top.pulls = {}; }
     start(true);
     animate('configura', 900);
     log([
@@ -193,10 +195,16 @@ function clockText() {
 // ---------- simulación ----------
 function start(fresh = false) {
   $('inicio').hidden = true;
-  sim = compile(json, top.module, top.pullups);
+  // Un pull-up externo es, para la lógica, igual que el del .pcf; un pull-down deja la entrada en 0.
+  const pullups = { ...top.pullups };
+  for (const [key, p] of Object.entries(top.pins)) if (top.pulls[p] === 'up') {
+    const [, n, i = 0] = key.match(/^(.+?)(?:\[(\d+)\])?$/);
+    pullups[n] = (pullups[n] ?? 0) | (1 << i);
+  }
+  sim = compile(json, top.module, pullups);
   hz = sim.clock?.hz ?? 12e6;
   const bitsOf = (name, width) => Array.from({ length: width }, (_, i) => ({ name, i, key: width > 1 ? `${name}[${i}]` : name }));
-  ins = Object.entries(sim.inputs).filter(([n]) => !sim.clockPorts.has(n)).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1 })));
+  ins = Object.entries(sim.inputs).filter(([n]) => !sim.clockPorts.has(n)).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1, pulldown: top.pulls[top.pins[b.key]] === 'down' })));
   outs = sim.outputs.flatMap(n => bitsOf(n, widthOf(n)).map(b => ({ ...b, cnt: 0, zc: 0, rgba: sim.drivers[n] === 'SB_RGBA_DRV' })));
   hasZ = Object.keys(sim.readZ()).length > 0;
   inVal = Object.fromEntries(Object.entries(sim.inputs).map(([n, v]) => [n, v.pullup]));
@@ -306,7 +314,7 @@ function drawBoard() {
       c.classList.add('usado');
       const part = usedBy[pin];
       const lab = el('text', { class: `etq${use.dir === 'in' && !part ? ' entrada' : ''}`, x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg,
-        pinLabel(col, use.dir, use.key, part));
+        pinLabel(col, use.dir, use.key + ({ up: ' R↑', down: ' R↓' }[top.pulls[pin]] ?? ''), part));
       pinEls[pin] = { c, lab, use };
       if (use.dir === 'in' && !part) for (const e of [c, lab]) bindInput(e, c, use);
     });
@@ -348,14 +356,23 @@ function pinLabel(col, dir, key, from = '') {
 function bindInput(target, c, b) {
   const put = v => { inVal[b.name] = (inVal[b.name] & ~(1 << b.i)) | (v << b.i); sim.set(b.name, inVal[b.name]); };
   c.classList.add('entrada');
-  if (b.pullup) {
-    const up = () => { put(1); c.classList.remove('apretado'); };
-    target.addEventListener('pointerdown', e => { e.preventDefault(); target.setPointerCapture?.(e.pointerId); put(0); c.classList.add('apretado'); });
+  if (b.pullup || b.pulldown) {
+    // Pulsador: a GND con pull-up (lee 0 mientras se mantiene), a 3V3 con pull-down (lee 1).
+    const rest = b.pullup ? 1 : 0;
+    const up = () => { put(rest); c.classList.remove('apretado'); };
+    target.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); target.setPointerCapture?.(e.pointerId); put(rest ^ 1); c.classList.add('apretado'); });
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', up);
   } else {
     target.addEventListener('click', () => { const v = ((inVal[b.name] >> b.i) & 1) ^ 1; put(v); c.classList.toggle('apretado', !!v); });
   }
+  // Clic derecho: resistencia externa ninguna -> pull-up -> pull-down (se guarda en upduino.json).
+  target.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const pin = c.dataset.pin, next = { undefined: 'up', up: 'down', down: undefined }[top.pulls[pin]];
+    if (next) top.pulls[pin] = next; else delete top.pulls[pin];
+    restart();
+  });
 }
 
 function render(samples) {
@@ -422,7 +439,7 @@ function loadParts() {
 }
 
 function saveParts() {
-  const j = { osc: oscJumper, ...(clockPin && { clockPin }), parts: config.map(({ id, name, kind, pins, opts }) => ({ ...(id && { id }), ...(name && { name }), kind, pins, opts })), ...(chosen && { signals: chosen }) };
+  const j = { osc: oscJumper, ...(clockPin && { clockPin }), ...(Object.keys(top.pulls).length && { pulls: top.pulls }), parts: config.map(({ id, name, kind, pins, opts }) => ({ ...(id && { id }), ...(name && { name }), kind, pins, opts })), ...(chosen && { signals: chosen }) };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2) + '\n'], { type: 'application/json' })), download: 'upduino.json' });
   a.click();
   URL.revokeObjectURL(a.href);

@@ -12,7 +12,7 @@ const out = join(root, 'test', '_fixture');
 const proj = join(out, 'proj');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(proj, { recursive: true });
-for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz', 'pll', 'chain']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
+for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz', 'pll', 'chain', 'pull']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } });
 await server.listen();
@@ -158,6 +158,28 @@ try {
   if (!/led15.*led0/s.test(chips) || !chips.includes('seg.dp') || !chips.includes('row3')) fail(`cadena: el mapa de bits no nombra las partes: ${chips.slice(0, 200)}`);
   if (!(await page.textContent('#partes')).includes('led0..led15 ← out.q[16..31]')) fail('cadena: falta el cableado compacto');
   console.log('cadena: OK');
+
+  // Resistencias externas (clic derecho en el pin): nada = llave, R↑ = 1 en reposo, R↓ = 0 y 1 mientras se aprieta.
+  await correr('pull/top_pull.v');
+  const y = async () => (await page.$eval('circle[data-pin="3"]', c => c.getAttribute('class'))).includes(' on');
+  const a = () => page.locator('text.etq.entrada', { hasText: /^a/ });
+  await page.waitForTimeout(300);
+  if (await y()) fail('pull: sin resistencia, a arranca en 0');
+  await a().click({ button: 'right' });
+  await page.waitForTimeout(300);
+  if (!(await a().textContent()).includes('R↑') || !(await y())) fail('pull: con pull-up externo, a debería leer 1');
+  await a().click({ button: 'right' });
+  await page.waitForTimeout(300);
+  if (!(await a().textContent()).includes('R↓') || (await y())) fail('pull: con pull-down externo, a debería leer 0');
+  await a().dispatchEvent('pointerdown', { pointerId: 1, button: 0 });
+  await page.waitForTimeout(300);
+  const held = await y();
+  await a().dispatchEvent('pointerup', { pointerId: 1 });
+  await page.waitForTimeout(300);
+  if (!held || (await y())) fail('pull: con pull-down, a es 1 sólo mientras se aprieta');
+  const [js] = await Promise.all([page.waitForEvent('download'), page.click('button:text("Download upduino.json")')]);
+  if (JSON.parse(await (await import('node:fs/promises')).readFile(await js.path(), 'utf8')).pulls?.['2'] !== 'down') fail('pull: no se guardó en upduino.json');
+  console.log('pull: OK');
 
   // Teclado con columnas inactivas en Z: la tecla 6 (columna 2, fila 1) deja code = 1001.
   await correr('keypadz/top_kz.v');
