@@ -19,8 +19,11 @@ const ES = {
   '(no .pcf: ports are not on the board)': '(sin .pcf: los puertos no aparecen en la placa)',
   'Parts: {0} ({1}).': 'Partes: {0} ({1}).',
   'none': 'ninguna',
-  'Inputs with pull-up: hold the pin = button to GND. Without pull-up: click toggles 0/1.':
-    'Entradas con pull-up: mantener apretado el pin = pulsador a GND. Sin pull-up: clic alterna 0/1.',
+  'Inputs (pins marked →):': 'Entradas (pines marcados con →):',
+  '· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.':
+    '· con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf): lee 1, y 0 mientras lo mantenés apretado, como un pulsador a GND.',
+  '· without pull-up: each click toggles it between 0 and 1, like a switch.':
+    '· sin pull-up: cada clic lo cambia entre 0 y 1, como una llave.',
   'No flip-flops: purely combinational logic.': 'Sin flip-flops: lógica combinacional pura.',
   'Clock: SB_HFOSC at {0} MHz.': 'Clock: SB_HFOSC a {0} MHz.',
   'Clock: port {0} at {1} MHz ({2}).': 'Clock: puerto {0} a {1} MHz ({2}).',

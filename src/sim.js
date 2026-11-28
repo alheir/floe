@@ -34,7 +34,8 @@ const PRIM = { SB_HFOSC: ['CLKHF'], SB_LFOSC: ['CLKLF'], SB_IO: ['D_IN_0'], SB_R
 
 const num = p => (typeof p === 'number' ? p : parseInt(String(p).replace(/[xz]/g, '0'), 2) >>> 0);
 
-export function compile(json, top) {
+// pullups: {puerto: máscara} del .pcf (-pullup yes), además de los PULLUP de SB_IO.
+export function compile(json, top, pullups = {}) {
   const mod = json.modules[top ?? Object.keys(json.modules)[0]];
   if (!mod) throw new Error(t('module {0} not found', top));
   // Nombre legible de un bit para los errores: el net más corto (sin los internos $...) que lo contiene.
@@ -341,6 +342,7 @@ export function compile(json, top) {
     };`);
   const s = new Uint32Array(words.length), n = new Uint32Array(ffs.length), pc = new Uint32Array(der.length);
   for (const f of ffs) s[f.out] = f.init;
+  for (const [n, m] of Object.entries(pullups)) if (inputs[n]) inputs[n].pullup |= m;
   for (const i of Object.values(inputs)) s[i.w] = i.pullup;    // pin suelto con pull-up = 1
   const core = factory(s, n, pc);
   core.eval();

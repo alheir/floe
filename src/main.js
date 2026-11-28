@@ -67,7 +67,7 @@ $('correr').addEventListener('click', async () => {
     const { files, lib, data, pcf, pcfPath } = filesFor(fs, tp.path);
     const t0 = performance.now();
     json = await synthInWorker({ files, lib, data, top: tp.module });
-    top = { ...tp, pins: pcf ? parsePcf(pcf) : {}, pcfPath };
+    top = { ...tp, ...(pcf ? parsePcf(pcf) : { pins: {}, pullups: {} }), pcfPath };
     top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
     start(true);
     log([
@@ -76,7 +76,9 @@ $('correr').addEventListener('click', async () => {
       t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
       clockText(),
       t('Parts: {0} ({1}).', config.map(c => t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
-      '', t('Inputs with pull-up: hold the pin = button to GND. Without pull-up: click toggles 0/1.'),
+      '', t('Inputs (pins marked →):'),
+      t('· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.'),
+      t('· without pull-up: each click toggles it between 0 and 1, like a switch.'),
     ].join('\n'));
   } catch (err) {
     log(err.message, true);
@@ -106,7 +108,7 @@ function clockText() {
 
 // ---------- simulación ----------
 function start(fresh = false) {
-  sim = compile(json, top.module);
+  sim = compile(json, top.module, top.pullups);
   hz = sim.clock?.hz ?? 12e6;
   const bitsOf = (name, width) => Array.from({ length: width }, (_, i) => ({ name, i, key: width > 1 ? `${name}[${i}]` : name }));
   ins = Object.entries(sim.inputs).filter(([n]) => !sim.clockPorts.has(n)).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1 })));

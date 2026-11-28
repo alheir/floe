@@ -22,14 +22,24 @@ export const UPDUINO = {
   },
 };
 
-// set_io [opciones] puerto[i] pin  ->  {"puerto[i]": "pin"}
+// set_io [opciones] puerto[i] pin  ->  pins: {"puerto[i]": "pin"}, pullups: {puerto: máscara de bits}.
+// -pullup yes enciende el pull-up del pin, como PULLUP en SB_IO (nextpnr hace lo mismo).
 export function parsePcf(text) {
-  const map = {};
+  const pins = {}, pullups = {};
   for (const line of text.split(/\r?\n/)) {
     const t = line.replace(/#.*/, '').trim().split(/\s+/);
     if (t[0] !== 'set_io') continue;
-    const args = t.slice(1).filter((a, i, all) => !a.startsWith('-') && !(i > 0 && all[i - 1] === '-pullup'));
-    if (args.length >= 2) map[args[0]] = args[1];
+    const args = [], opts = {};
+    for (let i = 1; i < t.length; i++) {
+      if (/^-pullup(_resistor)?$/.test(t[i])) opts[t[i]] = t[++i];       // opciones con valor
+      else if (!t[i].startsWith('-')) args.push(t[i]);
+    }
+    if (args.length < 2) continue;
+    pins[args[0]] = args[1];
+    if (opts['-pullup'] === 'yes') {
+      const [, name, i = 0] = args[0].match(/^(.+?)(?:\[(\d+)\])?$/);
+      pullups[name] = (pullups[name] ?? 0) | (1 << i);
+    }
   }
-  return map;
+  return { pins, pullups };
 }

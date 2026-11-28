@@ -2,6 +2,7 @@
 //   node test/parts.mjs
 import assert from 'node:assert/strict';
 import { uart, keypad, serial, seg7, decodeSerial } from '../src/parts.js';
+import { parsePcf } from '../src/board.js';
 
 // UART: lo que una manda por rx lo recibe la otra por tx (como un cable), a 104 y 417 ciclos/bit.
 for (const cpb of [104.17, 416.67]) {
@@ -107,6 +108,13 @@ for (const cpb of [104.17, 416.67]) {
   const g = d.read(4100);                            // desde cero: sólo el último estado (dígito 4, "4")
   assert.equal(g[3 * 8 + 1], 1);
   assert.equal(g[1], 0);
+}
+
+// .pcf: -pullup yes por bit; -pullup_resistor no se toma como nombre de puerto.
+{
+  const { pins, pullups } = parsePcf('set_io -nowarn -pullup yes -pullup_resistor 10K btn 2\nset_io -pullup yes row[2] 38 # x\nset_io -pullup no led 39\nset_io row[0] 36');
+  assert.deepEqual(pins, { btn: '2', 'row[2]': '38', led: '39', 'row[0]': '36' });
+  assert.deepEqual(pullups, { btn: 1, row: 4 });
 }
 
 console.log('parts OK');

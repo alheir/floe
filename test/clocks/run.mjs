@@ -58,6 +58,16 @@ for (const [o, d] of [[0, 1], [1, 1], [1, 0], [0, 0]]) {
 }
 console.log('SB_IO de salida: OK');
 
+// Pull-up desde el .pcf: el pin suelto arranca en 1.
+{
+  const j = await synth({ files: { 'pu.v': 'module pu(input wire [1:0] b, output wire [1:0] y); assign y = b; endmodule' }, top: 'pu' });
+  assert.equal(compile(j, 'pu').read().y, 0);
+  const s3 = compile(j, 'pu', { b: 2 });
+  assert.equal(s3.inputs.b.pullup, 2);
+  assert.equal(s3.read().y, 2);
+}
+console.log('pull-up del .pcf: OK');
+
 // Fuentes de clock: PLL desde el puerto de 12 MHz (icepll -o 48: DIVR 0, DIVF 63, DIVQ 4) a través de
 // SB_GB, PLL desde el HFOSC con GENCLK_HALF, SB_LFOSC, y el error de dos clocks independientes.
 const clkSrc = async (v, top) => compile(await synth({ files: { [`${top}.v`]: v }, top }), top);
