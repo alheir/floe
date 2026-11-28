@@ -1,0 +1,395 @@
+import { synth } from './synth.js';
+import { compile } from './sim.js';
+import { topCandidates, filesFor } from './project.js';
+import { UPDUINO, parsePcf } from './board.js';
+import { KINDS, uart, keypad as keypadPart, serial, seg7, decodeSerial } from './parts.js';
+import { t, lang, setLang } from './i18n.js';
+
+const $ = id => document.getElementById(id);
+const svg = $('placa'), NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent = svg, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+};
+
+let fs = {}, tops = [], json = null, top = null, sim = null, running = false;
+let ins = [], outs = [], inVal = {}, hz = 48e6, cycles = 0, simT0 = 0, wallT0 = 0, raf = 0;
+// Partes: config sobrevive a Reiniciar ({kind, pins: {señal: [pin por bit]}, opts}); inst se rearma en start().
+// pinBit: pin de la placa -> bit de puerto que le asigna el .pcf ({name, i, key, dir, pullup}).
+let config = [], configFrom = '', inst = [], probe = null, zprobe = null, last = -1, lastZ = -1, next = 0, usedBy = {}, pinBit = {}, hasZ = false;
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
+  $('idioma').value = lang;
+  if (sim) { $('pausa').textContent = t(running ? 'Pause' : 'Resume'); drawBoard(); drawParts(); }
+}
+$('idioma').addEventListener('change', e => { setLang(e.target.value); applyLang(); });
+if (/\/dev\/?$/.test(location.pathname)) document.body.classList.add('dev');
+
+const log = (msg, err = false) => { $('log').textContent = msg; $('log').className = err ? 'err' : ''; };
+
+// ---------- carpeta y top ----------
+$('carpeta').addEventListener('change', async e => {
+  fs = {};
+  for (const f of e.target.files) if (/\.(v|f|hex|mem|pcf)$|^upduino\.json$/.test(f.name) && !/\/(_build|node_modules|\.git)\//.test(f.webkitRelativePath))
+    fs[f.webkitRelativePath.split('/').slice(1).join('/')] = await f.text();
+  tops = topCandidates(fs);
+  const sel = $('top');
+  sel.innerHTML = '';
+  for (const [i, t] of tops.entries()) sel.add(new Option(`${t.module} — ${t.path}`, i));
+  sel.disabled = $('correr').disabled = !tops.length;
+  log(t('{0} files, {1} top candidates.', Object.keys(fs).length, tops.length));
+});
+
+$('correr').addEventListener('click', async () => {
+  stop();
+  const tp = tops[$('top').value];
+  try {
+    log(t('Synthesizing {0} with Yosys (WASM)…', tp.module));
+    await new Promise(r => setTimeout(r, 30));          // que se pinte el mensaje antes del bloqueo
+    const { files, lib, data, pcf, pcfPath } = filesFor(fs, tp.path);
+    const t0 = performance.now();
+    json = await synth({ files, lib, data, top: tp.module });
+    top = { ...tp, pins: pcf ? parsePcf(pcf) : {}, pcfPath };
+    top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
+    start(true);
+    log([
+      t('{0}: synthesized in {1} s, {2} FF, {3} cells.', tp.module, ((performance.now() - t0) / 1000).toFixed(1), sim.stats.ffs, sim.stats.comb),
+      t('Files: {0}', [...Object.keys(files), ...Object.keys(lib)].map(f => f.replaceAll('__', '/')).join(', ')),
+      t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
+      clockText(),
+      t('Parts: {0} ({1}).', config.map(c => t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
+      '', t('Inputs with pull-up: hold the pin = button to GND. Without pull-up: click toggles 0/1.'),
+    ].join('\n'));
+  } catch (err) {
+    log(err.message, true);
+  }
+});
+$('pausa').addEventListener('click', () => (running ? stop() : resume()));
+$('reiniciar').addEventListener('click', () => { stop(); start(); });
+
+function clockText() {
+  if (!sim.clock) return t('No flip-flops: purely combinational logic.');
+  return sim.clock.kind === 'hfosc' ? t('Clock: SB_HFOSC at {0} MHz.', hz / 1e6) : t('Clock: port {0} at {1} MHz (12 MHz oscillator, OSC jumper).', sim.clock.name, hz / 1e6);
+}
+
+// ---------- simulación ----------
+function start(fresh = false) {
+  sim = compile(json, top.module);
+  hz = sim.clock?.kind === 'hfosc' ? sim.clock.hz : 12e6;
+  const bitsOf = (name, width) => Array.from({ length: width }, (_, i) => ({ name, i, key: width > 1 ? `${name}[${i}]` : name }));
+  ins = Object.entries(sim.inputs).filter(([n]) => n !== sim.clock?.name).flatMap(([n, v]) => bitsOf(n, v.width).map(b => ({ ...b, pullup: (v.pullup >> b.i) & 1 })));
+  outs = sim.outputs.flatMap(n => bitsOf(n, widthOf(n)).map(b => ({ ...b, cnt: 0, zc: 0, rgba: sim.drivers[n] === 'SB_RGBA_DRV' })));
+  hasZ = Object.keys(sim.readZ()).length > 0;
+  inVal = Object.fromEntries(Object.entries(sim.inputs).map(([n, v]) => [n, v.pullup]));
+  cycles = 0;
+  pinBit = {};
+  for (const b of ins) if (top.pins[b.key]) pinBit[top.pins[b.key]] = { ...b, dir: 'in' };
+  for (const b of outs) if (top.pins[b.key]) pinBit[top.pins[b.key]] = { ...b, dir: 'out' };
+  if (fresh) loadParts();
+  wireParts();
+  drawBoard();
+  drawParts();
+  $('pausa').disabled = $('reiniciar').disabled = false;
+  resume();
+}
+const widthOf = n => json.modules[top.module].ports[n].bits.length;
+
+function resume() {
+  running = true; $('pausa').textContent = t('Pause');
+  simT0 = cycles / hz; wallT0 = performance.now();
+  raf = requestAnimationFrame(frame);
+}
+function stop() { running = false; cancelAnimationFrame(raf); $('pausa').textContent = t('Resume'); }
+
+const CHUNK = 64;                                       // ciclos entre muestras de las salidas
+function frame() {
+  if (!running) return;
+  const t0 = performance.now();
+  let samples = 0;
+  try {
+    while (performance.now() - t0 < 12) {
+      for (let k = 0; k < 64; k++) {
+        if (probe) {
+          // Con partes, por ciclo: se las llama cuando cambia una salida que miran o cuando lo pidieron.
+          for (let i = 0; i < CHUNK; i++) {
+            sim.step(); cycles++;
+            const v = probe(), z = zprobe ? zprobe() : 0;
+            if (v !== last || z !== lastZ || cycles >= next) { last = v; lastZ = z; next = resolve(cycles, v, z); }
+          }
+        } else { for (let i = 0; i < CHUNK; i++) sim.step(); cycles += CHUNK; }
+        const o = sim.read();
+        for (const b of outs) b.cnt += (o[b.name] >>> b.i) & 1;
+        if (hasZ) { const z = sim.readZ(); for (const b of outs) b.zc += ((z[b.name] ?? 0) >>> b.i) & 1; }
+        samples++;
+      }
+    }
+  } catch (err) { stop(); log(err.message, true); return; }
+  render(samples);
+  raf = requestAnimationFrame(frame);
+}
+
+// ---------- placa ----------
+const pinEls = {};       // número de pin -> {circle, label}
+function drawBoard() {
+  svg.replaceChildren();
+  el('rect', { class: 'pcb', x: 200, y: 20, width: 240, height: 560, rx: 10 });
+  el('text', { class: 'titulo', x: 320, y: 570, 'text-anchor': 'middle' }, svg, UPDUINO.name);
+  const led = el('circle', { id: 'led', cx: 320, cy: 70, r: 16, fill: '#222', stroke: '#888' });
+  el('text', { class: 'num', x: 320, y: 100, 'text-anchor': 'middle' }, svg, t('RGB LED'));
+  led.dataset.r = led.dataset.g = led.dataset.b = 0;
+
+  UPDUINO.headers.forEach((h, col) => {
+    const x = col ? 415 : 225;
+    h.pins.forEach((pin, row) => {
+      const y = 70 + row * 25;
+      const c = el('circle', { class: `pin${pin === '-' ? ' alim' : ''}`, cx: x, cy: y, r: 7, 'data-pin': pin });
+      el('text', { class: 'num', x: col ? x - 12 : x + 12, y: y + 3, 'text-anchor': col ? 'end' : 'start' }, svg, pin === '-' ? 'pwr' : pin);
+      const use = pinBit[pin];
+      if (!use) return;
+      c.classList.add('usado');
+      const part = usedBy[pin];
+      const lab = el('text', { class: `etq${use.dir === 'in' && !part ? ' entrada' : ''}`, x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg,
+        part ? `${use.key} ${use.dir === 'in' ? '←' : '→'} ${part}` : `${use.dir === 'in' ? '→ ' : ''}${use.key}${use.dir === 'out' ? ' →' : ''}`);
+      pinEls[pin] = { c, lab, use };
+      if (use.dir === 'in' && !part) for (const e of [c, lab]) bindInput(e, c, use);
+    });
+  });
+}
+
+function bindInput(target, c, b) {
+  const put = v => { inVal[b.name] = (inVal[b.name] & ~(1 << b.i)) | (v << b.i); sim.set(b.name, inVal[b.name]); };
+  c.classList.add('entrada');
+  if (b.pullup) {
+    const up = () => { put(1); c.classList.remove('apretado'); };
+    target.addEventListener('pointerdown', e => { e.preventDefault(); target.setPointerCapture?.(e.pointerId); put(0); c.classList.add('apretado'); });
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  } else {
+    target.addEventListener('click', () => { const v = ((inVal[b.name] >> b.i) & 1) ^ 1; put(v); c.classList.toggle('apretado', !!v); });
+  }
+}
+
+function render(samples) {
+  const rgb = { red: 0, green: 0, blue: 0 };
+  for (const b of outs) {
+    const duty = b.cnt / samples, z = b.zc / samples > 0.5; b.cnt = b.zc = 0;
+    const pin = top.pins[b.key];
+    const color = UPDUINO.rgb[pin];
+    if (color) rgb[color] = b.rgba ? duty : 1 - duty;       // sin SB_RGBA_DRV el LED es activo en bajo
+    if (pinEls[pin]) { pinEls[pin].c.classList.toggle('on', !z && duty > 0.5); pinEls[pin].c.classList.toggle('z', z); }
+  }
+  for (const x of inst) x.paint?.();
+  const ch = v => Math.round(40 + 215 * v);
+  $('led').setAttribute('fill', `rgb(${ch(rgb.red)}, ${ch(rgb.green)}, ${ch(rgb.blue)})`);
+  const simT = cycles / hz, wall = (performance.now() - wallT0) / 1000;
+  const ratio = (simT - simT0) / wall;
+  $('estado').textContent = t('sim time {0} s · {1} M cycles/s · {2}', simT.toFixed(3), (ratio * hz / 1e6).toFixed(1),
+    ratio >= 1 ? t('real time or faster') : t('{0}× slower than the board', (1 / ratio).toFixed(0)));
+}
+
+// ---------- partes ----------
+const DEFAULTS = {
+  uart: { baud: 115200, crlf: true }, keypad: { bounce: true },
+  serial: { latchRise: false, digitsRev: false, bitsRev: false, activeLow: false }, seg7: { segLow: false, digLow: false },
+};
+const byNum = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+// Pines que sirven para una señal: los que el .pcf asigna a un bit de puerto con esa dirección.
+const pinsFor = d => Object.keys(pinBit).filter(p => pinBit[p].dir === d.dir).sort(byNum);
+const connected = (c, s) => c.pins[s]?.some(Boolean);
+
+// Sugerencia por nombre: los bits de los puertos que coinciden con re, en orden (fila[3:0] o r0..r3).
+function newPart(kind) {
+  const pins = {};
+  for (const [s, d] of Object.entries(KINDS[kind].signals)) {
+    const cand = pinsFor(d).filter(p => d.re.test(pinBit[p].name))
+      .sort((a, b) => byNum(pinBit[a].name, pinBit[b].name) || pinBit[a].i - pinBit[b].i);
+    pins[s] = Array.from({ length: d.width }, (_, k) => cand[k] ?? '');
+  }
+  return { kind, pins, opts: { ...DEFAULTS[kind] } };
+}
+
+// upduino.json de la carpeta del top si está; si no, las partes que encuentran sus puertos por nombre.
+function loadParts() {
+  if (top.saved) {
+    try {
+      const j = JSON.parse(top.saved);
+      config = (j.parts ?? []).filter(x => KINDS[x.kind]).map(x => {
+        const c = newPart(x.kind);
+        for (const s of Object.keys(c.pins)) if (x.pins?.[s]) c.pins[s] = c.pins[s].map((_, k) => String(x.pins[s][k] ?? ''));
+        return { ...c, opts: { ...c.opts, ...x.opts } };
+      });
+      configFrom = t('from upduino.json');
+      return;
+    } catch (e) { configFrom = t('invalid upduino.json ({0}); suggested by name', e.message); }
+  } else configFrom = top.pcfPath ? t('suggested by port name') : t('no .pcf, no pins to connect them to');
+  config = Object.keys(KINDS).map(newPart).filter(c => KINDS[c.kind].needs.some(g => g.every(s => connected(c, s))));
+}
+
+function saveParts() {
+  const j = { parts: config.map(({ kind, pins, opts }) => ({ kind, pins, opts })) };
+  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2) + '\n'], { type: 'application/json' })), download: 'upduino.json' });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+const restart = () => { stop(); start(); };
+const poke = () => { next = 0; };           // que las partes corran en el próximo ciclo (acción del usuario)
+
+function wireParts() {
+  usedBy = {};
+  const watched = [], idx = {};              // pin -> bit en el valor de probe
+  inst = config.map(c => {
+    delete c.last;
+    const K = KINDS[c.kind];
+    const outsOf = [];
+    for (const [s, d] of Object.entries(K.signals)) {
+      for (const p of c.pins[s]) if (p) usedBy[p] = t(K.short);
+      if (d.dir !== 'out') continue;
+      outsOf.push({ s, bits: c.pins[s].map(p => {
+        if (!p || pinBit[p]?.dir !== 'out') return -1;
+        if (!(p in idx)) { idx[p] = watched.length; watched.push(pinBit[p]); }
+        return idx[p];
+      }) });
+    }
+    const set = (s, x) => c.pins[s].forEach((p, k) => {
+      const b = pinBit[p];
+      if (b?.dir !== 'in') return;
+      inVal[b.name] = (inVal[b.name] & ~(1 << b.i)) | (((x >> k) & 1) << b.i);
+      sim.set(b.name, inVal[b.name]);
+    });
+    const row0 = pinBit[c.pins.row?.find(Boolean)];
+    const part = c.kind === 'uart' ? uart(hz / c.opts.baud)
+      : c.kind === 'keypad' ? keypadPart({ pullup: !row0 || !!row0.pullup, bounce: c.opts.bounce ? Math.round(hz * 0.005) : 0 })
+      : c.kind === 'serial' ? Object.assign(serial(), { latchRise: c.opts.latchRise })
+      : Object.assign(seg7(), { segLow: c.opts.segLow, digLow: c.opts.digLow });
+    part.init?.(set);
+    return { c, part, set, outs: outsOf };
+  });
+  probe = watched.length ? sim.probe(watched) : null;
+  zprobe = watched.length ? sim.zprobe(watched) : null;
+  last = lastZ = -1; next = 0;
+}
+
+// v y z: los bits observados (valor y alta impedancia); cada parte recibe los de sus señales.
+function resolve(cy, v, z) {
+  let n = Infinity;
+  const pick = (w, bits) => bits.reduce((a, j, k) => (j < 0 ? a : a | (((w >>> j) & 1) << k)), 0);
+  for (const x of inst) {
+    const vals = {}, zs = {};
+    for (const o of x.outs) { vals[o.s] = pick(v, o.bits); zs[o.s] = pick(z, o.bits); }
+    const r = x.part.update(cy, vals, x.set, zs);
+    if (r < n) n = r;
+  }
+  return n;
+}
+
+const KEYS = ['123A', '456B', '789C', '*0#D'];   // fila f, columna c
+let keypad = null;
+const keyAt = k => { const f = KEYS.findIndex(r => r.includes(k.toUpperCase())); return f < 0 ? null : { c: KEYS[f].indexOf(k.toUpperCase()), f }; };
+for (const [ev, down] of [['keydown', true], ['keyup', false]]) document.addEventListener(ev, e => {
+  if (!keypad || e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.key.length !== 1) return;
+  const k = keyAt(e.key);
+  if (!k) return;
+  keypad.btn[k.f * 4 + k.c].classList.toggle('apretado', down);
+  down ? keypad.part.press(k.c, k.f) : keypad.part.release();
+  poke();
+});
+
+function drawParts() {
+  keypad = null;
+  const add = h('select', { onchange: e => { config.push(newPart(e.target.value)); restart(); } },
+    h('option', { value: '', textContent: t('Add part…'), selected: true, disabled: true }),
+    ...Object.entries(KINDS).map(([k, d]) => h('option', { value: k, textContent: t(d.label) })));
+  const save = h('button', { textContent: t('Download upduino.json'), title: t('Save it in the top module folder and the parts load on their own'), onclick: saveParts });
+  $('partes').replaceChildren(h('div', { className: 'opts' }, add, save), ...inst.map(partCard));
+}
+
+// 4 dígitos de 7 segmentos en SVG: segs[dígito][a..g, dp].
+function digits() {
+  const svgD = document.createElementNS(NS, 'svg');
+  svgD.setAttribute('viewBox', '0 0 212 74');
+  svgD.classList.add('display');
+  const segs = [0, 1, 2, 3].map(d => {
+    const R = [[8, 0, 24, 6], [32, 6, 6, 26], [32, 38, 6, 26], [8, 64, 24, 6], [2, 38, 6, 26], [2, 6, 6, 26], [8, 32, 24, 6]]
+      .map(([x, y, width, height]) => el('rect', { x: x + d * 52, y, width, height, rx: 2 }, svgD));
+    return [...R, el('circle', { cx: 44 + d * 52, cy: 67, r: 3 }, svgD)];
+  });
+  return { svgD, segs };
+}
+
+function partCard(x, i) {
+  const { c, part } = x, K = KINDS[c.kind];
+  const opt = d => pinsFor(d).map(p => [p, `${p} · ${pinBit[p].key}`]);
+  const wires = Object.entries(K.signals).map(([s, d]) => h('div', { className: 'cable' }, h('span', { textContent: s }),
+    ...c.pins[s].map((p, k) => h('label', {}, d.width > 1 ? (d.bits?.[k] ?? String(k)) : '',
+      h('select', { onchange: e => { c.pins[s][k] = e.target.value; restart(); } },
+        h('option', { value: '', textContent: '—' }),
+        ...opt(d).map(([v, txt]) => h('option', { value: v, textContent: txt, selected: p === v })))))));
+  const check = (k, text, fn = restart) => h('label', {}, h('input', { type: 'checkbox', checked: !!c.opts[k], onchange: e => { c.opts[k] = e.target.checked; fn(); } }), ` ${text}`);
+  let body = [];
+  if (c.kind === 'uart') {
+    const pre = h('pre', { className: 'term' });
+    part.onByte = (b, err) => {
+      pre.textContent += err ? '�' : b === 10 ? '\n' : b === 13 ? '' : b >= 32 && b < 127 ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, '0')}`;
+      pre.scrollTop = pre.scrollHeight;
+    };
+    const rx = connected(c, 'rx');
+    const send = h('input', { className: 'enviar', placeholder: rx ? t('Send on rx (Enter)…') : t('rx not connected'), disabled: !rx, onkeydown: e => {
+      if (e.key !== 'Enter') return;
+      part.send([...new TextEncoder().encode(e.target.value + (c.opts.crlf ? '\r\n' : ''))]);
+      e.target.value = ''; poke();
+    } });
+    const baud = h('input', { type: 'number', value: c.opts.baud, min: 300, onchange: e => { c.opts.baud = +e.target.value; restart(); } });
+    body = [pre, send, h('div', { className: 'opts' }, h('label', {}, 'baud ', baud), check('crlf', t('append \\r\\n'), () => {}))];
+  } else if (c.kind === 'keypad') {
+    const btn = KEYS.flatMap((r, f) => [...r].map((k, col) => {
+      const b = h('button', { className: 'tecla', textContent: k });
+      const up = () => { b.classList.remove('apretado'); part.release(); poke(); };
+      b.addEventListener('pointerdown', e => { b.setPointerCapture?.(e.pointerId); b.classList.add('apretado'); part.press(col, f); poke(); });
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      return b;
+    }));
+    keypad = { part, btn };
+    const r0 = pinBit[c.pins.row.find(Boolean)];
+    const pol = r0 ? (r0.pullup ? t('rows with pull-up, active column at 0') : t('rows without pull-up: external pull-down, active column at 1')) : '';
+    body = [h('div', { className: 'teclado' }, ...btn), h('div', { className: 'opts' }, check('bounce', t('5 ms bounce')), h('span', { className: 'nota' }, pol))];
+  } else if (c.kind === 'serial') {
+    const { svgD, segs } = digits();
+    const raw = h('div', { className: 'nota crudo', textContent: t('Waiting for a frame (latch edge).') });
+    const draw = () => {
+      if (!c.last) return;
+      const r = decodeSerial(c.last, c.opts), per = c.last.length / 4;
+      segs.forEach((d, k) => d.forEach((e, s) => e.classList.toggle('on', !r.error && !!((r.segs[k] >> s) & 1))));
+      const groups = Number.isInteger(per) ? [0, 1, 2, 3].map(k => c.last.slice(k * per, (k + 1) * per).join('')) : [c.last.join('')];
+      raw.textContent = t('{0} bits, in arrival order: {1}', c.last.length, groups.join(' ')) + (r.error ? ` (${t('{0} bits: expected 16, 28 or 32', c.last.length)})` : '');
+    };
+    part.onFrame = bits => { c.last = [...bits]; draw(); };
+    draw();
+    const edge = h('select', { onchange: e => { c.opts.latchRise = part.latchRise = e.target.value === '1'; } },
+      h('option', { value: '0', textContent: t('latch on ↓'), selected: !c.opts.latchRise }), h('option', { value: '1', textContent: t('latch on ↑'), selected: c.opts.latchRise }));
+    body = [svgD, raw, h('div', { className: 'opts' }, edge,
+      check('digitsRev', t('right digit first'), draw), check('bitsRev', t('reversed bits (dp/MSB first)'), draw), check('activeLow', t('segment on at 0'), draw))];
+  } else {
+    const { svgD, segs } = digits();
+    // Brillo según la fracción de tiempo encendido; con 4 dígitos multiplexados, 1/4 es el máximo normal.
+    x.paint = () => {
+      const f = part.read(cycles);
+      segs.flat().forEach((e, k) => { e.classList.toggle('on', f[k] > 0.01); e.style.opacity = f[k] > 0.01 ? Math.min(1, 0.4 + 2.4 * f[k]) : ''; });
+    };
+    const pol = (k, text) => check(k, text, () => { part[k] = c.opts[k]; });
+    body = [svgD, h('div', { className: 'opts' }, pol('segLow', t('segments active low')), pol('digLow', t('digits active low')))];
+  }
+  return h('section', { className: 'parte' },
+    h('header', {}, h('b', { textContent: t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
+    h('div', { className: 'cables' }, ...wires), ...body);
+}
+
+applyLang();
+drawBoard();

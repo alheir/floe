@@ -1,0 +1,11 @@
+set_io ss[0] 23
+set_io ss[1] 25
+set_io ss[2] 26
+set_io ss[3] 27
+set_io ss[4] 32
+set_io ss[5] 35
+set_io ss[6] 31
+set_io k0    12
+set_io k1    21
+set_io k2    13
+set_io k3    19

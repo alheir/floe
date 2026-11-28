@@ -1,0 +1,111 @@
+// Pruebas en Chromium headless: abre test/ como carpeta de proyecto y corre cada fixture con sus
+// partes. test/seg7 trae su upduino.json.
+//   node test/e2e.mjs
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+import { cpSync, rmSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'test', '_fixture');
+const proj = join(out, 'proj');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(proj, { recursive: true });
+for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
+
+const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } });
+await server.listen();
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+const errores = [];
+page.on('pageerror', e => errores.push(e.message));
+page.on('console', m => m.type() === 'error' && errores.push(m.text()));
+const fail = msg => { throw new Error(msg); };
+
+async function correr(sufijo) {
+  const idx = await page.$eval('#top', (s, x) => [...s.options].findIndex(o => o.text.endsWith(x)), sufijo);
+  if (idx < 0) fail(`no aparece ${sufijo} en la lista`);
+  await page.selectOption('#top', String(idx));
+  await page.click('#correr');
+  await page.waitForFunction(() => { const l = document.querySelector('#log'); return l.className === 'err' || /synthesized in/.test(l.textContent); }, null, { timeout: 120_000 });
+  if ((await page.$eval('#log', e => e.className)) === 'err') fail(`la síntesis falló: ${await page.textContent('#log')}`);
+}
+const hold = async (loc, ms) => {
+  await loc.dispatchEvent('pointerdown', { pointerId: 1 });
+  await page.waitForTimeout(ms);
+  await loc.dispatchEvent('pointerup', { pointerId: 1 });
+};
+const shows = (w, label) => page.waitForFunction(w => {
+  const e = [...document.querySelectorAll('.display rect, .display circle')];
+  return w.every((m, d) => e.slice(d * 8, d * 8 + 8).every((s, i) => s.classList.contains('on') === !!((m >> i) & 1)));
+}, w, { timeout: 10_000 }).catch(() => fail(`${label}: el display no muestra lo esperado`));
+
+try {
+  await page.goto('http://localhost:5199/');
+  if (!(await page.$('circle[data-pin="2"]'))) fail('la placa debería dibujarse antes de abrir una carpeta');
+
+  // Idioma: inglés por omisión (Chromium en en-US), español desde el selector.
+  if ((await page.textContent('#correr')) !== 'Synthesize and run') fail('la interfaz debería arrancar en inglés');
+  await page.selectOption('#idioma', 'es');
+  if ((await page.textContent('#correr')) !== 'Sintetizar y correr') fail('el selector de idioma no pasó a español');
+  await page.selectOption('#idioma', 'en');
+
+  await page.setInputFiles('#carpeta', proj);
+  await page.waitForFunction(() => document.querySelector('#top').options.length > 1);
+
+  // Pulsador en un pin: LED apagado -> rojo tras una presión.
+  await correr('led/top_led.v');
+  await page.waitForTimeout(500);
+  const led0 = await page.$eval('#led', e => e.getAttribute('fill'));
+  await hold(page.locator('text.etq.entrada', { hasText: 'btn' }), 300);
+  await page.waitForTimeout(500);
+  const led1 = await page.$eval('#led', e => e.getAttribute('fill'));
+  if (led0 !== 'rgb(40, 40, 40)' || led1 !== 'rgb(255, 40, 40)') fail(`led: ${led0} -> ${led1}`);
+  console.log('led: OK');
+
+  // Eco: lo que se manda por rx vuelve por tx a la terminal.
+  await correr('echo/top_echo.v');
+  await page.fill('.enviar', 'hello 123');
+  await page.press('.enviar', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.term').textContent.includes('hello 123\n'), null, { timeout: 10_000 })
+    .catch(async () => fail(`eco: la terminal muestra ${JSON.stringify(await page.textContent('.term'))}`));
+  console.log('eco: OK');
+
+  // Display serie: "1.530".
+  await correr('serial/top_serial.v');
+  await shows([0x86, 0x6d, 0x4f, 0x3f], 'serie');
+  console.log(`serie: OK (${await page.textContent('.crudo')})`);
+
+  // Display multiplexado directo, cableado desde upduino.json (puertos sueltos, nombres raros).
+  await correr('seg7/top_7seg.v');
+  if (!/from upduino\.json/.test(await page.textContent('#log'))) fail('no tomó el upduino.json');
+  await shows([0x06, 0x5b, 0x4f, 0x66], 'seg7');
+  console.log('seg7: OK');
+
+  // Teclado con columnas inactivas en Z: la tecla 6 (columna 2, fila 1) deja code = 1001.
+  await correr('keypadz/top_kz.v');
+  await page.waitForTimeout(300);
+  await hold(page.locator('.tecla', { hasText: '6' }), 600);
+  await page.waitForTimeout(300);
+  const pins = await page.$$eval('circle[data-pin]', cs => Object.fromEntries(cs.map(c => [c.dataset.pin, c.getAttribute('class')])));
+  const code = ['27', '26', '25', '23'].map(p => (pins[p].includes('on') ? 1 : 0)).join('');
+  const zcols = ['31', '37', '34', '43'].filter(p => pins[p].includes(' z')).length;
+  if (code !== '1001') fail(`keypad en Z: code ${code}, se esperaba 1001`);
+  if (zcols < 2) fail('las columnas inactivas deberían verse en Z');
+  console.log('keypad en Z: OK');
+  console.log(await page.textContent('#estado'));
+  await page.screenshot({ path: join(out, 'partes.png') });
+
+  if (errores.length) fail(`errores en la página: ${errores.join(' | ')}`);
+  console.log('OK');
+} catch (e) {
+  console.log(`--- #log de la página:\n${await page.textContent('#log').catch(() => '?')}`);
+  console.log(`--- consola:\n${errores.join('\n')}`);
+  await page.screenshot({ path: join(out, 'falla.png') }).catch(() => {});
+  process.exitCode = 1;
+  console.log(e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+  await server.close();
+}

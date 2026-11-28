@@ -1,0 +1,6 @@
+node_modules/
+test/**/stim.hex
+test/**/icarus.txt
+test/**/*.vvp
+test/_fixture/
+dist/

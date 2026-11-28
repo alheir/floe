@@ -1,0 +1,54 @@
+# Floe
+
+UPduino v3.1 (iCE40UP5K) simulada en el navegador.
+
+https://alheir.github.io/floe/ (la rama `dev`, en https://alheir.github.io/floe/dev/)
+
+Se abre la carpeta del proyecto, se elige el top y corre el mismo Verilog que va a la placa:
+`SB_HFOSC`, `SB_IO` (entrada con pull-up, salida y tres estados) y `SB_RGBA_DRV`, con los pines
+del `.pcf`. Los pines de entrada se aprietan con el mouse; el LED RGB y los pines de salida se
+encienden, y una salida en alta impedancia se ve punteada.
+
+Partes que se conectan a pines de la placa: terminal UART, teclado 4×4, display de 7 segmentos
+multiplexado y display serie (registro de desplazamiento + latch). El cableado se guarda en un
+`upduino.json` en la carpeta del top.
+
+La interfaz está en inglés y en español (selector arriba a la derecha).
+
+Todo corre local: Yosys en WebAssembly (YoWASP) sintetiza, y el netlist se compila a JavaScript
+y se simula ciclo a ciclo. Hace falta un navegador con WebAssembly `exnref` (Chrome, Edge o
+Firefox actuales).
+
+## Código
+
+- `src/synth.js`: Yosys → netlist JSON.
+- `src/sim.js`: netlist → simulador por ciclos.
+- `src/project.js`: qué archivos se sintetizan (carpeta del top, `fuentes.f` y los módulos
+  instanciados que estén en el resto del árbol).
+- `src/board.js`: la placa como datos.
+- `src/parts.js`: las partes, sin DOM.
+- `src/i18n.js`: textos en inglés en el código y su traducción al español.
+
+```
+npm install
+npm run dev
+npm test
+```
+
+`test/clocks` compara contra Icarus Verilog (tiene que estar en el PATH). `test/e2e.mjs` abre
+los diseños de `test/` en Chromium headless.
+
+## Límites
+
+- Un paso es un período del clock principal (`SB_HFOSC` o un puerto). Los demás clocks
+  (derivados, con compuerta, un pulsador, un contador ripple) se disparan por flanco dentro del
+  paso; un segundo oscilador independiente no se simula. El reset asíncrono se toma en el flanco
+  de su clock. Latches no.
+- Señales de hasta 32 bits. x se lee como 0.
+- Puertos `inout` y `SB_IO` como entrada y salida a la vez, no.
+- Yosys corre en el hilo principal: la página se congela un momento al sintetizar.
+- Los pines y el LED se muestrean cada 64 ciclos (las partes, en cada ciclo).
+
+## Licencia
+
+MIT.

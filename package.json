@@ -1,0 +1,21 @@
+{
+  "name": "floe",
+  "version": "1.0.0",
+  "description": "UPduino v3.1 (iCE40UP5K) simulada en el navegador",
+  "scripts": {
+    "test": "node test/parts.mjs && node --experimental-wasm-exnref test/clocks/run.mjs && node test/e2e.mjs",
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "author": "Alejandro Nahuel Heir",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@yowasp/yosys": "^0.71.188-dev.1267"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^8.4.0"
+  }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Floe · UPduino virtual</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <header>
+    <h1>Floe <span>UPduino virtual</span></h1>
+    <label class="btn"><span data-i18n="Open folder…">Open folder…</span>
+      <input id="carpeta" type="file" webkitdirectory multiple hidden>
+    </label>
+    <select id="top" disabled><option data-i18n="(open a folder first)">(open a folder first)</option></select>
+    <button id="correr" disabled data-i18n="Synthesize and run">Synthesize and run</button>
+    <button id="pausa" disabled>Pause</button>
+    <button id="reiniciar" disabled data-i18n="Restart">Restart</button>
+    <select id="idioma" aria-label="Language"><option value="en">EN</option><option value="es">ES</option></select>
+  </header>
+  <main>
+    <svg id="placa" viewBox="0 0 640 600" role="img" aria-label="UPduino board"></svg>
+    <aside>
+      <div id="estado" data-i18n="Open a project folder and choose the top module.">Open a project folder and choose the top module.</div>
+      <div id="partes"></div>
+      <pre id="log"></pre>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

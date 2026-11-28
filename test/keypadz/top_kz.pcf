@@ -1,0 +1,12 @@
+set_io row[0]  36
+set_io row[1]  42
+set_io row[2]  38
+set_io row[3]  28
+set_io col[0]  31
+set_io col[1]  37
+set_io col[2]  34
+set_io col[3]  43
+set_io code[0] 23
+set_io code[1] 25
+set_io code[2] 26
+set_io code[3] 27
