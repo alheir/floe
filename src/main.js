@@ -116,6 +116,7 @@ $('correr').addEventListener('click', async () => {
       t('Files: {0}', [...Object.keys(files), ...Object.keys(lib)].map(f => f.replaceAll('__', '/')).join(', ')),
       t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
       clockText(),
+      ...sim.warnings.map(w => `⚠ ${w}`),
       t('Parts: {0} ({1}).', config.map(c => c.name ?? t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
     ].join('\n'));
   } catch (err) {

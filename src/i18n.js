@@ -110,6 +110,7 @@ const ES = {
   'in order from…': 'en orden desde…',
   'chips': 'chips',
   'More…': 'Más…',
+  'latch inferred for {0}{1}: an if without else, or a case without default, in an always @*?': 'latch inferido en {0}{1}: ¿un if sin else, o un case sin default, en un always @*?',
   '{0} is driven by more than one part: {1}. The last one wins.': '{0} lo manejan varias partes: {1}. Gana la última.',
   'Wiring and options': 'Cableado y opciones',
   'how many': 'cantidad',

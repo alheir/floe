@@ -67,7 +67,8 @@ los diseños de `test/` en Chromium headless.
 - Un paso es un período del clock principal (un oscilador, un PLL o un puerto; un puerto se toma a
   12 MHz, el oscilador de la placa en el pin 20). Los demás clocks (derivados, con compuerta, un pulsador, un contador ripple) se disparan por flanco dentro del
   paso; un segundo oscilador independiente no se simula. El reset asíncrono se toma en el flanco
-  de su clock. Latches no.
+  de su clock. Los latches (un `if` sin `else` en un `always @*`) se simulan, y se avisa en la consola
+  con el archivo y la línea.
 - Señales de hasta 32 bits. x se lee como 0.
 - Puertos `inout` y `SB_IO` como entrada y salida a la vez, no.
 - El analizador toma una muestra por ciclo del clock principal: ese clock no se puede grabar.

@@ -25,6 +25,7 @@ const BINARY = {
 };
 const CMP = new Set(['$eq', '$ne', '$eqx', '$nex', '$lt', '$le', '$gt', '$ge', '$logic_and', '$logic_or']);
 const FF = new Set(['$dff', '$dffe', '$sdff', '$sdffe', '$sdffce', '$adff', '$adffe']);
+const LATCH = new Set(['$dlatch', '$adlatch']);       // casi siempre involuntarios: if sin else en un always @*
 const TRI = '$tribuf';
 const SKIP = new Set(['$scopeinfo']);
 // Primitivas iCE40 que quedan como caja negra (ver prims.v): sus salidas.
@@ -89,10 +90,10 @@ export function compile(json, top, pullups = {}) {
       continue;
     }
     if (c.type === 'SB_GB') continue;
-    if (c.type.startsWith('$') && !UNARY[c.type] && !BINARY[c.type] && !FF.has(c.type) && c.type !== '$mux' && c.type !== '$pmux' && c.type !== TRI)
+    if (c.type.startsWith('$') && !UNARY[c.type] && !BINARY[c.type] && !FF.has(c.type) && !LATCH.has(c.type) && c.type !== '$mux' && c.type !== '$pmux' && c.type !== TRI)
       throw new Error(t('unsupported cell: {0} ({1})', c.type, name));
     if (!c.type.startsWith('$')) throw new Error(t('unflattened module or primitive without a model: {0}', c.type));
-    c._out = newWord(name, FF.has(c.type) ? c.connections.Q : c.connections.Y);
+    c._out = newWord(name, FF.has(c.type) || LATCH.has(c.type) ? c.connections.Q : c.connections.Y);
   }
   for (let changed = true; changed;) {
     changed = false;
@@ -126,7 +127,7 @@ export function compile(json, top, pullups = {}) {
   const sx = (e, w, W) => (W > w ? `sx(${e}, ${w}, ${W})` : e);   // extensión de signo a W bits
 
   // Celdas combinacionales -> {out, deps, code}
-  const comb = [], ffs = [], rgba = new Set();
+  const comb = [], ffs = [], rgba = new Set(), latches = [], warnings = [];
   // Fuentes de clock: palabra -> {kind, hz}. Los PLL se resuelven al final (necesitan su referencia).
   const sources = new Map(), plls = [];
   const wordInput = new Map(Object.entries(inputs).map(([k, v]) => [v.w, k]));
@@ -199,6 +200,18 @@ export function compile(json, top, pullups = {}) {
       if (c.connections.ARST) next = `(${gather(c.connections.ARST)} === ${num(P.ARST_POLARITY ?? 1)} ? ${num(P.ARST_VALUE)} : ${next})`;
       const init = P.INIT !== undefined ? num(P.INIT) : c.connections.Q.reduce((a, b, k) => (a | ((bitInit.get(b) ?? 0) << k)) >>> 0, 0);
       ffs.push({ name, out: Y, code: next, init, clk: c.connections.CLK[0], pol: num(P.CLK_POLARITY ?? 1) });
+      continue;
+    }
+    if (LATCH.has(c.type)) {
+      // Transparente con EN activo (sigue a D); si no, mantiene lo que tenía (s[Y] de antes). No depende de
+      // sí mismo: sólo de D, EN y ARST, así entra en el orden combinacional como cualquier celda.
+      code = `(${gather(c.connections.EN)} === ${num(P.EN_POLARITY ?? 1)} ? ${gather(c.connections.D)} : s[${Y}])`;
+      if (c.connections.ARST) code = `(${gather(c.connections.ARST)} === ${num(P.ARST_POLARITY ?? 1)} ? ${num(P.ARST_VALUE)} : ${code})`;
+      deps.delete(Y);
+      comb.push({ name, out: Y, deps: new Set(deps), code });
+      latches.push({ out: Y, init: c.connections.Q.reduce((a, b, k) => (a | ((bitInit.get(b) ?? 0) << k)) >>> 0, 0) });
+      const where = String(c.attributes?.src ?? '').split('|')[0].replace(/\.\d+-.*$/, '');
+      warnings.push(t('latch inferred for {0}{1}: an if without else, or a case without default, in an always @*?', netName(c.connections.Q[0]).replace(/\[0\]$/, ''), where ? ` (${where})` : ''));
       continue;
     }
     if (c.type === '$mux') code = `(${gather(c.connections.S)} ? ${gather(c.connections.B)} : ${gather(c.connections.A)})`;
@@ -348,7 +361,7 @@ export function compile(json, top, pullups = {}) {
       readZ() { return { ${zBody} }; },
     };`);
   const s = new Uint32Array(words.length), n = new Uint32Array(ffs.length), pc = new Uint32Array(der.length);
-  for (const f of ffs) s[f.out] = f.init;
+  for (const f of [...ffs, ...latches]) s[f.out] = f.init;
   for (const [n, m] of Object.entries(pullups)) if (inputs[n]) inputs[n].pullup |= m;
   for (const i of Object.values(inputs)) s[i.w] = i.pullup;    // pin suelto con pull-up = 1
   // Sin el clock principal ni los osciladores: se muestrea una vez por ciclo, así que siempre se vería igual.
@@ -361,8 +374,8 @@ export function compile(json, top, pullups = {}) {
   core.eval();
   core.init();
   return {
-    inputs, outputs: Object.keys(outputs), drivers, clock, clockPorts, words, s,
-    stats: { comb: comb.length, ffs: ffs.length, derived: der.length, negedge: neg.length },
+    inputs, outputs: Object.keys(outputs), drivers, clock, clockPorts, words, s, warnings,
+    stats: { comb: comb.length, ffs: ffs.length, derived: der.length, negedge: neg.length, latches: latches.length },
     set(name, v) { const i = inputs[name]; if (!i) throw new Error(t('no input {0}', name)); s[i.w] = v >>> 0 & mk(i.width); core.dirty = true; },
     eval: () => core.eval(), read: () => core.read(), readZ: () => core.readZ(),
     // Función que devuelve los bits de salida `refs` ([{name, i}]) concatenados (el primero en el bit 0).

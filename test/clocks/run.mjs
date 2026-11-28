@@ -36,12 +36,13 @@ const got = stim.map(v => {
   sim.set('btn', v >> 2); sim.set('en', (v >> 1) & 1); sim.set('oe', v & 1);
   sim.step();
   const o = sim.read(), z = sim.readZ();
-  return `${[o.q_div, o.q_rip, o.q_neg, o.q_btn, o.q_gate, o.q_wrap].map(x => x.toString(16)).join(' ')} ${bin(o.bus, z.bus ?? 0, 4)}`;
+  return `${[o.q_div, o.q_rip, o.q_neg, o.q_btn, o.q_gate, o.q_wrap, o.q_lat, o.q_lat2].map(x => x.toString(16)).join(' ')} ${bin(o.bus, z.bus ?? 0, 4)}`;
 });
 
 let bad = 0;
 for (let i = 0; i < N; i++) if (ref[i] !== got[i]) { if (bad++ < 5) console.log(`ciclo ${i}: icarus "${ref[i]}" sim.js "${got[i]}"`); }
-console.log(`clocks: ${N} ciclos, ${bad} diferencias (${sim.stats.derived} clocks derivados, ${sim.stats.negedge} FF en negedge)`);
+console.log(`clocks: ${N} ciclos, ${bad} diferencias (${sim.stats.derived} clocks derivados, ${sim.stats.negedge} FF en negedge, ${sim.stats.latches} latches)`);
+assert.ok(sim.warnings.some(w => /latch inferred for lat \(clk_top\.v:\d+\)/.test(w)), `aviso del latch: ${sim.warnings}`);
 
 // SB_IO de salida: con OUTPUT_ENABLE (tres estados) y sin él (siempre manejado).
 const io = `module io_top(input wire oe, input wire d, output wire p, output wire q);

@@ -7,7 +7,7 @@
 // Lo simulan Icarus (clk_tb.v) y sim.js con el mismo estímulo.
 module clk_top (
     input  wire       clk, btn, en, oe,
-    output wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate, q_wrap,
+    output wire [3:0] q_div, q_rip, q_neg, q_btn, q_gate, q_wrap, q_lat, q_lat2,
     output wire [3:0] bus
 );
     // Divisor por 2 y un contador con esa salida como clock.
@@ -40,6 +40,13 @@ module clk_top (
     reg [3:0] w = 4'd0;
     always @(posedge clk) if (en) w <= (w == 4'd9) ? 4'd0 : w + 4'd1;
 
+    // Latches (if sin else en un always @*): sigue a n con en = 1, mantiene con en = 0. El segundo
+    // además vuelve a 0 con btn (Yosys: $adlatch o $dlatch con un mux).
+    reg [3:0] lat = 4'd0, lat2 = 4'd5;
+    always @* if (en) lat = n;
+    always @* if (btn) lat2 = 4'd0; else if (en) lat2 = a;
+
+    assign q_lat = lat, q_lat2 = lat2;
     assign q_wrap = w;
     assign q_div = a, q_rip = {r3, r2, r1, r0}, q_neg = n, q_btn = b, q_gate = gc;
     assign bus = oe ? n : 4'bzzzz;
