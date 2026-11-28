@@ -1,4 +1,4 @@
-# Floe
+# <img src="public/favicon.svg" alt="" width="32" height="32"> Floe
 
 UPduino v3.1 (iCE40UP5K) simulada en el navegador.
 
