@@ -95,6 +95,7 @@ const ES = {
   '{0}: SB_IO only as input (D_IN_0) for now': '{0}: SB_IO sólo como entrada (D_IN_0) por ahora',
   'combinational loop at {0}': 'lazo combinacional en {0}',
   'no input {0}': 'no hay entrada {0}',
+  'no signal {0}': 'no hay ninguna señal {0}',
   '{0}: inout ports are not supported yet': '{0}: los puertos inout todavía no están soportados',
   '{0}: SB_IO as input and output at once is not supported yet': '{0}: SB_IO como entrada y salida a la vez todavía no está soportado',
   'no FF clock comes from a port, an oscillator or a PLL (a clock made only by logic?)': 'ningún clock de FF sale de un puerto, un oscilador o un PLL (¿un clock hecho sólo con lógica?)',
@@ -111,8 +112,10 @@ const ES = {
   'Download VCD': 'Descargar VCD',
   '{0} changes': '{0} cambios',
   'Buffer full ({0} changes): recording stopped.': 'Memoria llena ({0} cambios): se detuvo la grabación.',
-  'Ports, cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.':
-    'Puertos, ciclo a ciclo. Grabar hace más lenta la simulación; el VCD se abre con Surfer.',
+  'Cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.':
+    'Ciclo a ciclo. Grabar hace más lenta la simulación; el VCD se abre con Surfer.',
+  'Add signal… (u_fsm.state)': 'Agregar señal… (u_fsm.estado)',
+  'ports only': 'sólo los puertos',
 };
 
 function initial() {

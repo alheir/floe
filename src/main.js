@@ -3,7 +3,7 @@ import { topCandidates, filesFor } from './project.js';
 import { UPDUINO, parsePcf } from './board.js';
 import { KINDS, uart, keypad as keypadPart, serial, seg7, decodeSerial } from './parts.js';
 import { t, lang, setLang } from './i18n.js';
-import { toVcd, draw } from './analyzer.js';
+import { toVcd, draw, stateNames } from './analyzer.js';
 
 const $ = id => document.getElementById(id);
 const svg = $('placa'), NS = 'http://www.w3.org/2000/svg';
@@ -69,6 +69,8 @@ $('correr').addEventListener('click', async () => {
     const t0 = performance.now();
     json = await synthInWorker({ files, lib, data, top: tp.module });
     top = { ...tp, ...(pcf ? parsePcf(pcf) : { pins: {}, pullups: {} }), pcfPath };
+    // Mismos nombres de archivo que ve Yosys (los de lib llevan lib_), para cruzarlos con el src de cada red.
+    top.states = stateNames({ ...files, ...Object.fromEntries(Object.entries(lib).map(([f, c]) => [`lib_${f}`, c])) });
     top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
     start(true);
     log([
@@ -124,7 +126,8 @@ function start(fresh = false) {
   wireParts();
   drawBoard();
   drawParts();
-  rec = null; lanes = []; recN = 0;          // la grabación anterior era de la simulación vieja
+  rec = null; sigs = []; lanes = []; recN = 0;   // la grabación anterior era de la simulación vieja
+  setSignals(chosen ?? ports());
   drawAnalyzer();
   $('pausa').disabled = $('reiniciar').disabled = false;
   resume();
@@ -316,10 +319,12 @@ function newPart(kind) {
 
 // upduino.json de la carpeta del top si está; si no, las partes que encuentran sus puertos por nombre.
 function loadParts() {
+  chosen = null;
   if (top.saved) {
     try {
       const j = JSON.parse(top.saved);
       if (typeof j.osc === 'boolean') oscJumper = j.osc;
+      if (Array.isArray(j.signals)) chosen = j.signals.map(String);
       config = (j.parts ?? []).filter(x => KINDS[x.kind]).map(x => {
         const c = newPart(x.kind);
         for (const s of Object.keys(c.pins)) if (x.pins?.[s]) c.pins[s] = c.pins[s].map((_, k) => String(x.pins[s][k] ?? ''));
@@ -333,7 +338,7 @@ function loadParts() {
 }
 
 function saveParts() {
-  const j = { osc: oscJumper, parts: config.map(({ kind, pins, opts }) => ({ kind, pins, opts })) };
+  const j = { osc: oscJumper, parts: config.map(({ kind, pins, opts }) => ({ kind, pins, opts })), ...(chosen && { signals: chosen }) };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2) + '\n'], { type: 'application/json' })), download: 'upduino.json' });
   a.click();
   URL.revokeObjectURL(a.href);
@@ -493,22 +498,37 @@ function partCard(x, i) {
 }
 
 // ---------- analizador lógico ----------
-// Graba los puertos (sin los de clock) ciclo a ciclo mientras está activo. Sobrevive a Reiniciar
-// encendido o apagado, pero los datos son de la simulación actual.
+// Graba las señales elegidas ciclo a ciclo mientras está activo: por omisión los puertos (sin los de
+// clock); se agregan redes internas por nombre. Sobrevive a Reiniciar encendido o apagado, pero los
+// datos son de la simulación actual.
 const REC_MAX = 2e6;                          // cambios en total; después se detiene
 const WINDOWS = [[100e-6, '100 µs'], [1e-3, '1 ms'], [10e-3, '10 ms'], [100e-3, '100 ms'], [1, '1 s']];
 let recording = false, rec = null, recN = 0, recEnd = 0, recFull = false, sigs = [], lanes = [], win = 10e-3, wave = null;
+let chosen = null;                            // nombres elegidos; null = los puertos
+
+const ports = () => [...Object.keys(sim.inputs).filter(n => !sim.clockPorts.has(n)), ...sim.outputs];
+// Cambia las señales sin perder lo grabado de las que siguen.
+function setSignals(names) {
+  const net = new Map(sim.nets.map(x => [x.name, x])), old = new Map(sigs.map((x, i) => [x.name, lanes[i]]));
+  sigs = names.filter(n => net.has(n)).map(name => {
+    const x = net.get(name);
+    return { name, width: x.width, states: top.states[x.file]?.[name.split('.').pop()] };
+  });
+  lanes = sigs.map(x => old.get(x.name) ?? { t: [], v: [], z: [] });
+  if (rec) rec = sim.recorder(sigs.map(x => x.name), lanes);
+}
+const pick = names => { chosen = names; setSignals(names); drawAnalyzer(); };
 
 function recStart() {
-  sigs = [...Object.keys(sim.inputs).filter(n => !sim.clockPorts.has(n)), ...sim.outputs].map(name => ({ name, width: widthOf(name) }));
-  lanes = sigs.map(() => ({ t: [], v: [], z: [] }));
-  rec = sim.recorder(sigs.map(s => s.name), lanes);
+  sigs = []; lanes = [];
+  setSignals(chosen ?? ports());
+  rec = sim.recorder(sigs.map(x => x.name), lanes);
   recN = rec(cycles); recFull = false;
 }
 function recStop(full = false) { rec = null; recEnd = cycles; recFull = full; if (full) recording = false; drawAnalyzer(); }
 
 function paintWave() {
-  if (!wave || !lanes.length) return;
+  if (!wave) return;
   const end = rec ? cycles : recEnd;
   draw(wave.cv, sigs, lanes, Math.max(0, end - win * hz), end);
   wave.note.textContent = recFull ? t('Buffer full ({0} changes): recording stopped.', recN) : t('{0} changes', recN);
@@ -517,22 +537,34 @@ function paintWave() {
 function drawAnalyzer() {
   if (!sim?.clock) { $('analizador').replaceChildren(); wave = null; return; }
   if (recording && !rec) recStart();
+  const names = sigs.map(x => x.name);
   const toggle = h('button', { textContent: t(recording ? 'Stop' : 'Record'), onclick: () => {
     recording = !recording;
     if (recording) { recStart(); drawAnalyzer(); } else recStop();
   } });
   const sel = h('select', { onchange: e => { win = +e.target.value; paintWave(); } },
     ...WINDOWS.map(([s, txt]) => h('option', { value: s, textContent: txt, selected: s === win })));
-  const vcd = h('button', { textContent: t('Download VCD'), disabled: !lanes.length, onclick: () => {
+  const vcd = h('button', { textContent: t('Download VCD'), disabled: !lanes.some(l => l.t.length), onclick: () => {
     const a = h('a', { href: URL.createObjectURL(new Blob([toVcd(top.module, sigs, lanes, hz, rec ? cycles : recEnd)])), download: `${top.module}.vcd` });
     a.click();
     URL.revokeObjectURL(a.href);
   } });
+  // Redes internas: primero las del top, después por profundidad.
+  const depth = n => n.split('.').length;
+  const avail = sim.nets.map(x => x.name).filter(n => !names.includes(n)).sort((p, q) => depth(p) - depth(q) || p.localeCompare(q));
+  const add = h('input', { className: 'buscar', placeholder: t('Add signal… (u_fsm.state)'), onchange: e => {
+    if (avail.includes(e.target.value)) pick([...names, e.target.value]);
+  } });
+  add.setAttribute('list', 'redes');                 // list es de sólo lectura como propiedad
+  const chips = names.map((n, i) => h('button', { className: 'chip', textContent: `${n} ×`, title: t('Remove'),
+    onclick: () => pick(names.filter((_, k) => k !== i)) }));
+  const reset = h('button', { className: 'chip', textContent: t('ports only'), onclick: () => pick(ports()) });
   wave = { cv: h('canvas', { className: 'ondas' }), note: h('span', { className: 'nota' }) };
   $('analizador').replaceChildren(h('section', { className: 'parte' },
     h('header', {}, h('b', { textContent: t('Logic analyzer') })),
     h('div', { className: 'opts' }, toggle, sel, vcd, wave.note),
-    h('div', { className: 'nota', textContent: t('Ports, cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.') }),
+    h('div', { className: 'opts' }, ...chips, add, h('datalist', { id: 'redes' }, ...avail.map(n => h('option', { value: n }))), reset),
+    h('div', { className: 'nota', textContent: t('Cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.') }),
     wave.cv));
   paintWave();
 }

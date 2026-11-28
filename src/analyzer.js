@@ -1,6 +1,35 @@
 // Analizador lógico: lo que grabó sim.recorder. sigs: [{name, width}];
 // lanes: [{t: [ciclos], v: [valores], z: [máscaras de bits en Z]}].
 
+// Nombres de estado (de TurboSpice, src/hdl/states.ts): un grupo de localparam/parameter con dos o más
+// constantes son los estados de las señales a las que se les asigna uno de esos nombres
+// («estado <= ESPERA»). Por archivo: {archivo: {señal: Map(valor -> nombre)}}.
+const vnum = s => {
+  const m = /^(?:\d*\s*'[sS]?([bBoOdDhH])\s*([0-9a-fA-F_]+)|(\d[\d_]*))$/.exec(s.trim());
+  if (!m) return undefined;
+  const n = m[3] ? Number(m[3].replace(/_/g, '')) : parseInt(m[2].replace(/_/g, ''), { b: 2, o: 8, d: 10, h: 16 }[m[1].toLowerCase()]);
+  return Number.isNaN(n) ? undefined : n;
+};
+export function stateNames(files) {
+  const out = {};
+  for (const [file, src] of Object.entries(files)) {
+    const code = src.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''), sig = (out[file] = {});
+    for (const st of code.matchAll(/\b(?:localparam|parameter)\b\s*(?:integer\s*)?(?:\[[^\]]*\]\s*)?([^;]*);/g)) {
+      const group = new Map();
+      for (const item of st[1].split(',')) {
+        const m = /^\s*([A-Za-z_][\w$]*)\s*=\s*(.+?)\s*$/.exec(item), v = m && vnum(m[2]);
+        if (v !== undefined && v !== null) group.set(m[1], v);
+      }
+      if (group.size < 2) continue;
+      for (const a of code.matchAll(new RegExp(`\\b([A-Za-z_][\\w$]*)\\s*<?=\\s*(${[...group.keys()].join('|')})\\s*;`, 'g'))) {
+        const m = (sig[a[1]] ??= new Map());
+        for (const [n, v] of group) if (!m.has(v)) m.set(v, n);
+      }
+    }
+  }
+  return out;
+}
+
 // Índice del último cambio en o antes del ciclo c (-1 si no hay).
 function at(t, c) {
   let lo = 0, hi = t.length;
@@ -17,9 +46,20 @@ export function toVcd(top, sigs, lanes, hz, end) {
   const id = i => { let s = ''; do { s += String.fromCharCode(33 + (i % 94)); i = Math.floor(i / 94); } while (i); return s; };
   const ps = cy => Math.round((cy * 1e12) / hz);
   const ev = lanes.flatMap((l, i) => l.t.map((t, k) => [t, i, l.v[k], l.z[k]])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const out = ['$timescale 1ps $end', `$scope module ${top} $end`,
-    ...sigs.map((s, i) => `$var wire ${s.width} ${id(i)} ${s.name}${s.width > 1 ? ` [${s.width - 1}:0]` : ''} $end`),
-    '$upscope $end', '$enddefinitions $end'];
+  // Redes internas (u.c.q) en su $scope, para que el visor las muestre como árbol.
+  const out = ['$timescale 1ps $end', `$scope module ${top} $end`];
+  let open = [];
+  for (const i of sigs.map((_, i) => i).sort((a, b) => (sigs[a].name < sigs[b].name ? -1 : 1))) {
+    const path = sigs[i].name.split('.'), leaf = path.pop();
+    let k = 0;
+    while (k < open.length && open[k] === path[k]) k++;
+    for (let j = open.length; j > k; j--) out.push('$upscope $end');
+    for (const sc of path.slice(k)) out.push(`$scope module ${sc} $end`);
+    open = path;
+    out.push(`$var wire ${sigs[i].width} ${id(i)} ${leaf}${sigs[i].width > 1 ? ` [${sigs[i].width - 1}:0]` : ''} $end`);
+  }
+  for (let j = open.length; j >= 0; j--) out.push('$upscope $end');
+  out.push('$enddefinitions $end');
   let last = -1;
   for (const [t, i, v, z] of ev) {
     if (t !== last) out.push(`#${ps((last = t))}`);
@@ -32,7 +72,7 @@ export function toVcd(top, sigs, lanes, hz, end) {
 // Tira de [c0, c1] ciclos. Una columna de píxel por paso: el costo no depende de cuántos cambios haya.
 // Si en una columna hubo más de un cambio, se dibuja una barra vertical (actividad).
 export function draw(cv, sigs, lanes, c0, c1) {
-  const LH = 22, NW = 90, dpr = devicePixelRatio || 1;
+  const LH = 22, dpr = devicePixelRatio || 1;
   const W = cv.clientWidth, H = sigs.length * LH + 4;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.height = `${H}px`; }
   const g = cv.getContext('2d'), css = getComputedStyle(cv);
@@ -41,7 +81,7 @@ export function draw(cv, sigs, lanes, c0, c1) {
   g.font = `11px ${css.getPropertyValue('--mono')}`;
   g.textBaseline = 'middle';
   const fg = css.getPropertyValue('--fg'), muted = css.getPropertyValue('--fg-muted'), wave = css.getPropertyValue('--ok');
-  const PW = W - NW, cyc = x => c0 + ((c1 - c0) * x) / PW;
+  const NW = Math.min(200, 12 + Math.max(60, ...sigs.map(s => g.measureText(s.name).width))), PW = W - NW, cyc = x => c0 + ((c1 - c0) * x) / PW;
   sigs.forEach((s, i) => {
     const y0 = 4 + i * LH, hi = y0 + 3, lo = y0 + LH - 5, mid = (hi + lo) / 2;
     g.fillStyle = fg;
@@ -52,7 +92,7 @@ export function draw(cv, sigs, lanes, c0, c1) {
     let pk = at(t, cyc(0)), segX = NW, segK = pk;
     const label = (x1) => {
       if (s.width === 1 || segK < 0) return;
-      const txt = z[segK] === all ? 'Z' : z[segK] ? bits(v[segK], z[segK], s.width) : hex(v[segK], s.width);
+      const txt = z[segK] === all ? 'Z' : z[segK] ? bits(v[segK], z[segK], s.width) : s.states?.get(v[segK]) ?? hex(v[segK], s.width);
       if (g.measureText(txt).width + 6 < x1 - segX) { g.fillStyle = fg; g.fillText(txt, segX + 3, mid); }
     };
     for (let x = 0; x <= PW; x++) {

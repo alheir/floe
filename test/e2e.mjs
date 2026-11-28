@@ -74,7 +74,10 @@ try {
   if (dt < 0.8 || dt > 1.2) fail(`tiempo real: avanzó ${dt.toFixed(3)} s en 1 s`);
   console.log(`tiempo real: OK (${dt.toFixed(3)} s)`);
 
-  // Analizador: grabar, apretar el pulsador, detener y bajar el VCD.
+  // Analizador: agregar una red interna, grabar, apretar el pulsador, detener y bajar el VCD.
+  await page.fill('#analizador .buscar', 'on');
+  await page.dispatchEvent('#analizador .buscar', 'change');
+  await page.waitForSelector('#analizador .chip:text("on ×")');
   await page.click('#analizador button:text("Record")');
   await page.waitForTimeout(200);
   await hold(page.locator('text.etq.entrada', { hasText: 'btn' }), 300);
@@ -84,7 +87,7 @@ try {
   if (!/^\d+ changes$/.test(nota) || +nota.split(' ')[0] < 5) fail(`analizador: ${nota}`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#analizador button:text("Download VCD")')]);
   const vcd = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
-  if (!vcd.includes('$var wire 1 ! btn $end') || !/\n0!\n[^]*\n1!\n/.test(vcd) || !/\$var wire 1 (\S+) led_red \$end/.test(vcd)) fail(`analizador: VCD inesperado\n${vcd.slice(0, 400)}`);
+  if (!vcd.includes('$var wire 1 ! btn $end') || !/\n0!\n[^]*\n1!\n/.test(vcd) || !/\$var wire 1 (\S+) led_red \$end/.test(vcd) || !/\$var wire 1 \S+ on \$end/.test(vcd)) fail(`analizador: VCD inesperado\n${vcd.slice(0, 400)}`);
   console.log(`analizador: OK (${nota})`);
 
   // Eco: lo que se manda por rx vuelve por tx a la terminal.

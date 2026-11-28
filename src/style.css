@@ -90,3 +90,5 @@ body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-
 .jumper.cerrado .puente { display: inline; }
 .jumper:focus-visible { outline: 2px solid var(--accent); }
 .ondas { width: 100%; display: block; }
+.chip { font: 12px var(--mono); padding: 1px 8px; border-radius: 10px; background: var(--bg-alt); }
+.buscar { font-size: 12px; padding: 2px 6px; width: 16em; }

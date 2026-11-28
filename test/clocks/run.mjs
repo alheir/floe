@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { synth } from '../../src/synth.js';
 import { compile } from '../../src/sim.js';
-import { toVcd } from '../../src/analyzer.js';
+import { toVcd, stateNames } from '../../src/analyzer.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -94,6 +94,28 @@ console.log('pull-up del .pcf: OK');
   rec(0); s5.set('oe', 1); s5.eval(); rec(1);
   assert.deepEqual(lanes[0].z, [1, 0]);
   assert.match(toVcd('tz', sigs, lanes, 12e6, 1), /#0\nb0z !\n#83333\nb01 !\n/);
+}
+// Redes internas: el estado de una FSM en un submódulo, con sus nombres y en su $scope del VCD.
+{
+  const fsm = `module fsm(input wire clk, input wire go, output wire busy);
+  localparam IDLE = 2'd0, RUN = 2'b01, DONE = 2'd2;
+  reg [1:0] estado = IDLE;
+  always @(posedge clk) case (estado) IDLE: if (go) estado <= RUN; RUN: estado <= DONE; default: estado <= IDLE; endcase
+  assign busy = estado != IDLE;
+endmodule`;
+  const files = { 'fsm.v': fsm, 'ft.v': 'module ft(input wire clk, input wire go, output wire busy); fsm u (.clk(clk), .go(go), .busy(busy)); endmodule' };
+  const s6 = compile(await synth({ files, top: 'ft' }), 'ft');
+  const net = s6.nets.find(x => x.name === 'u.estado');
+  assert.deepEqual(net, { name: 'u.estado', width: 2, file: 'fsm.v' });
+  assert.ok(!s6.nets.some(x => x.name === 'clk'), 'el clock no se graba');
+  const states = stateNames(files)['fsm.v'].estado;
+  assert.deepEqual([...states], [[0, 'IDLE'], [1, 'RUN'], [2, 'DONE']]);
+  const sigs = [{ name: 'busy', width: 1 }, { name: 'u.estado', width: 2 }], lanes = sigs.map(() => ({ t: [], v: [], z: [] }));
+  const rec = s6.recorder(sigs.map(x => x.name), lanes);
+  rec(0); s6.set('go', 1);
+  for (let cy = 1; cy <= 4; cy++) { s6.step(); rec(cy); }
+  assert.deepEqual(lanes[1].v, [0, 1, 2, 0, 1]);
+  assert.match(toVcd('ft', sigs, lanes, 12e6, 4), /\$scope module ft \$end\n\$var wire 1 ! busy \$end\n\$scope module u \$end\n\$var wire 2 " estado \[1:0\] \$end\n\$upscope \$end\n\$upscope \$end\n\$enddefinitions/);
 }
 console.log('analizador: OK');
 

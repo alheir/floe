@@ -344,6 +344,9 @@ export function compile(json, top, pullups = {}) {
   for (const f of ffs) s[f.out] = f.init;
   for (const [n, m] of Object.entries(pullups)) if (inputs[n]) inputs[n].pullup |= m;
   for (const i of Object.values(inputs)) s[i.w] = i.pullup;    // pin suelto con pull-up = 1
+  const nets = Object.entries(mod.netnames)
+    .filter(([name, x]) => !x.hide_name && !clockPorts.has(name) && x.bits.length <= 32 && x.bits.some(b => typeof b === 'number') && x.bits.every(b => typeof b !== 'number' || src.has(b)))
+    .map(([name, x]) => ({ name, width: x.bits.length, file: x.attributes?.src?.split(':')[0] }));
   const core = factory(s, n, pc);
   core.eval();
   core.init();
@@ -363,12 +366,16 @@ export function compile(json, top, pullups = {}) {
       const bits = refs.map(r => outputs[r.name][r.i]);
       return tri(bits) ? new Function('s', `return ${zExpr(bits)};`).bind(null, s) : null;
     },
-    // Analizador: rec(cy) anota en lanes[i] ({t: [], v: [], z: []}) el valor del puerto names[i] y sus
-    // bits en Z, si cambiaron. Devuelve cuántos cambios anotó. La primera llamada anota todos.
+    // Redes con nombre que se pueden grabar (las de sim.nets incluyen los puertos). file: de dónde salen.
+    nets,
+    // Analizador: rec(cy) anota en lanes[i] ({t: [], v: [], z: []}) el valor de la red names[i] y sus
+    // bits en Z, si cambiaron. Devuelve cuántos cambios anotó. La primera llamada anota los nuevos.
     recorder(names, lanes) {
       const body = names.map((n, i) => {
-        const z = !inputs[n] && tri(outputs[n]) ? zExpr(outputs[n]) : '0';
-        return `v = ${inputs[n] ? `s[${inputs[n].w}]` : gather(outputs[n])}; z = ${z}; l = L[${i}];
+        const bits = outputs[n] ?? mod.netnames[n]?.bits;
+        if (!inputs[n] && !bits) throw new Error(t('no signal {0}', n));
+        const z = !inputs[n] && tri(bits) ? zExpr(bits) : '0';
+        return `v = ${inputs[n] ? `s[${inputs[n].w}]` : gather(bits)}; z = ${z}; l = L[${i}];
         if (v !== l.last || z !== l.lastZ) { l.last = v; l.lastZ = z; l.t.push(cy); l.v.push(v); l.z.push(z); k++; }`;
       }).join('\n');
       return new Function('s', 'L', 'cy', `let v, z, l, k = 0;\n${body}\nreturn k;`).bind(null, s, lanes);
