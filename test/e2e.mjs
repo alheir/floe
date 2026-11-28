@@ -95,10 +95,17 @@ try {
   if (zcols < 2) fail('las columnas inactivas deberían verse en Z');
   console.log('keypad en Z: OK');
 
-  // PLL desde el puerto de 12 MHz: el log dice la frecuencia y el pin 20 no es un pulsador.
+  // PLL desde el puerto de 12 MHz. El puente OSC arranca abierto: no hay clock y se avisa. Al
+  // cerrarlo, el log dice la frecuencia y el tiempo avanza. El pin 20 no es un pulsador.
   await correr('pll/top_pll.v');
-  const clk = (await page.textContent('#log')).split('\n').find(l => l.startsWith('Clock:'));
-  if (clk !== 'Clock: PLL at 48 MHz, from clk12 (12 MHz oscillator, OSC jumper).') fail(`pll: ${clk}`);
+  const clkLine = async () => (await page.textContent('#log')).split('\n').find(l => l.startsWith('Clock:'));
+  if (!/OSC jumper is open/.test(await clkLine())) fail(`pll, puente abierto: ${await clkLine()}`);
+  await page.waitForTimeout(300);
+  if (!/No clock/.test(await page.textContent('#estado'))) fail('pll: con el puente abierto no debería haber clock');
+  await page.click('#osc');
+  await page.waitForTimeout(500);
+  if ((await clkLine()) !== 'Clock: PLL at 48 MHz, from clk12 (12 MHz oscillator, OSC jumper).') fail(`pll: ${await clkLine()}`);
+  if (!/sim time/.test(await page.textContent('#estado'))) fail('pll: con el puente cerrado debería correr');
   if ((await page.$eval('circle[data-pin="20"]', c => c.getAttribute('class'))).includes('entrada')) fail('pll: el pin 20 no debería ser clickeable');
   console.log('pll: OK');
   console.log(await page.textContent('#estado'));

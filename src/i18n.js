@@ -26,6 +26,11 @@ const ES = {
   'Clock: SB_LFOSC at 10 kHz.': 'Clock: SB_LFOSC a 10 kHz.',
   'Clock: PLL at {0} MHz, from {1}.': 'Clock: PLL a {0} MHz, desde {1}.',
   '12 MHz oscillator, OSC jumper': 'oscilador de 12 MHz, puente OSC',
+  'Clock: {0} on pin 20, but the OSC jumper is open: no clock (click OSC on the board).':
+    'Clock: {0} en el pin 20, pero el puente OSC está abierto: no hay clock (clic en OSC en la placa).',
+  'No clock: the OSC jumper is open (click OSC on the board).': 'Sin clock: el puente OSC está abierto (clic en OSC en la placa).',
+  'OSC jumper (R16): connects the 12 MHz oscillator to pin 20. Click to open or close it.':
+    'Puente OSC (R16): une el oscilador de 12 MHz con el pin 20. Clic para abrirlo o cerrarlo.',
   'assumed 12 MHz: pin {0} is not the oscillator (20)': 'se asumen 12 MHz: el pin {0} no es el del oscilador (20)',
   '{0}: the PLL reference is neither a port nor an oscillator': '{0}: la referencia del PLL no es un puerto ni un oscilador',
   'sim time {0} s · {1} M cycles/s · {2}': 't simulado {0} s · {1} M ciclos/s · {2}',

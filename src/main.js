@@ -20,6 +20,8 @@ let ins = [], outs = [], inVal = {}, hz = 48e6, cycles = 0, simT0 = 0, wallT0 = 
 // Partes: config sobrevive a Reiniciar ({kind, pins: {señal: [pin por bit]}, opts}); inst se rearma en start().
 // pinBit: pin de la placa -> bit de puerto que le asigna el .pcf ({name, i, key, dir, pullup}).
 let config = [], configFrom = '', inst = [], probe = null, zprobe = null, last = -1, lastZ = -1, next = 0, usedBy = {}, pinBit = {}, hasZ = false;
+// Puente OSC (R16): une el oscilador de 12 MHz con el pin 20. Viene abierto de fábrica.
+let oscJumper = false;
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 function applyLang() {
@@ -73,12 +75,19 @@ $('correr').addEventListener('click', async () => {
 $('pausa').addEventListener('click', () => (running ? stop() : resume()));
 $('reiniciar').addEventListener('click', () => { stop(); start(); });
 
+// El clock sale del pin 20 (directo o como referencia del PLL) y el puente está abierto.
+function noClock() {
+  const c = sim?.clock, port = c?.kind === 'input' ? c.name : c?.kind === 'pll' ? c.ref : null;
+  return !oscJumper && port != null && top.pins[port] === '20';
+}
+
 function clockText() {
   const c = sim.clock, mhz = +(hz / 1e6).toFixed(4);
   if (!c) return t('No flip-flops: purely combinational logic.');
   if (c.kind === 'hfosc') return t('Clock: SB_HFOSC at {0} MHz.', mhz);
   if (c.kind === 'lfosc') return t('Clock: SB_LFOSC at 10 kHz.');
   const pin = n => top.pins[n];
+  if (noClock()) return t('Clock: {0} on pin 20, but the OSC jumper is open: no clock (click OSC on the board).', c.kind === 'pll' ? `PLL ← ${c.ref}` : c.name);
   const osc = n => (pin(n) === '20' ? t('12 MHz oscillator, OSC jumper') : t('assumed 12 MHz: pin {0} is not the oscillator (20)', pin(n) ?? '?'));
   if (c.kind === 'pll') return t('Clock: PLL at {0} MHz, from {1}.', mhz, c.ref === 'hfosc' ? 'SB_HFOSC' : `${c.ref} (${osc(c.ref)})`);
   return t('Clock: port {0} at {1} MHz ({2}).', c.name, mhz, osc(c.name));
@@ -116,6 +125,14 @@ function stop() { running = false; cancelAnimationFrame(raf); $('pausa').textCon
 const CHUNK = 64;                                       // ciclos entre muestras de las salidas
 function frame() {
   if (!running) return;
+  if (noClock()) {
+    sim.eval();
+    const o = sim.read(), z = hasZ ? sim.readZ() : {};
+    for (const b of outs) { b.cnt = (o[b.name] >>> b.i) & 1; b.zc = ((z[b.name] ?? 0) >>> b.i) & 1; }
+    render(1);
+    raf = requestAnimationFrame(frame);
+    return;
+  }
   const t0 = performance.now();
   let samples = 0;
   try {
@@ -179,6 +196,30 @@ function drawBoard() {
       if (use.dir === 'in' && !part) for (const e of [c, lab]) bindInput(e, c, use);
     });
   });
+
+  const y20 = Y0 + UPDUINO.headers[1].indexOf('20') * DY;
+  const j = el('g', { class: `jumper${oscJumper ? ' cerrado' : ''}`, id: 'osc', role: 'button', tabindex: 0 });
+  el('title', {}, j, t('OSC jumper (R16): connects the 12 MHz oscillator to pin 20. Click to open or close it.'));
+  el('rect', { class: 'hit', x: 330, y: y20 - 9, width: 56, height: 18 }, j);
+  el('text', { class: 'num', x: 354, y: y20 + 3, 'text-anchor': 'end' }, j, 'OSC');
+  el('rect', { class: 'pad', x: 360, y: y20 - 4, width: 8, height: 8, rx: 1 }, j);
+  el('rect', { class: 'pad', x: 374, y: y20 - 4, width: 8, height: 8, rx: 1 }, j);
+  el('rect', { class: 'puente', x: 360, y: y20 - 2, width: 22, height: 4 }, j);
+  // Puertos de clock (el principal o la referencia del PLL): etiqueta, sin pulsador.
+  for (const n of sim?.clockPorts ?? []) {
+    const pin = top.pins[n], col = UPDUINO.headers.findIndex(hd => hd.includes(pin));
+    if (col < 0) continue;
+    const y = Y0 + UPDUINO.headers[col].indexOf(pin) * DY;
+    el('text', { class: 'etq', x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg, `${n} ← clock`);
+  }
+  const toggle = () => {
+    oscJumper = !oscJumper;
+    if (!sim) return drawBoard();
+    restart();
+    $('log').textContent = $('log').textContent.replace(/^Clock:.*$/m, clockText());
+  };
+  j.addEventListener('click', toggle);
+  j.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle()));
 }
 
 function bindInput(target, c, b) {
@@ -208,6 +249,7 @@ function render(samples) {
   $('led').setAttribute('fill', `rgb(${ch(rgb.red)}, ${ch(rgb.green)}, ${ch(rgb.blue)})`);
   const simT = cycles / hz, wall = (performance.now() - wallT0) / 1000;
   const ratio = (simT - simT0) / wall;
+  if (noClock()) { $('estado').textContent = t('No clock: the OSC jumper is open (click OSC on the board).'); return; }
   $('estado').textContent = t('sim time {0} s · {1} M cycles/s · {2}', simT.toFixed(3), (ratio * hz / 1e6).toFixed(1),
     ratio >= 1 ? t('real time or faster') : t('{0}× slower than the board', (1 / ratio).toFixed(0)));
 }
@@ -238,6 +280,7 @@ function loadParts() {
   if (top.saved) {
     try {
       const j = JSON.parse(top.saved);
+      if (typeof j.osc === 'boolean') oscJumper = j.osc;
       config = (j.parts ?? []).filter(x => KINDS[x.kind]).map(x => {
         const c = newPart(x.kind);
         for (const s of Object.keys(c.pins)) if (x.pins?.[s]) c.pins[s] = c.pins[s].map((_, k) => String(x.pins[s][k] ?? ''));
@@ -251,7 +294,7 @@ function loadParts() {
 }
 
 function saveParts() {
-  const j = { parts: config.map(({ kind, pins, opts }) => ({ kind, pins, opts })) };
+  const j = { osc: oscJumper, parts: config.map(({ kind, pins, opts }) => ({ kind, pins, opts })) };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2) + '\n'], { type: 'application/json' })), download: 'upduino.json' });
   a.click();
   URL.revokeObjectURL(a.href);

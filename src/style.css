@@ -83,3 +83,9 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 h1 span { font-weight: 400; color: var(--fg-muted); margin-left: 4px; }
 #idioma { margin-left: auto; padding: 4px 6px; }
 body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-radius: var(--r); background: var(--err); color: #fff; font-size: 11px; vertical-align: middle; }
+.jumper { cursor: pointer; }
+.jumper .hit { fill: transparent; }
+.jumper .pad { fill: var(--pin); }
+.jumper .puente { fill: #e9ecef; display: none; }
+.jumper.cerrado .puente { display: inline; }
+.jumper:focus-visible { outline: 2px solid var(--accent); }

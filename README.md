@@ -8,7 +8,8 @@ Se abre la carpeta del proyecto, se elige el top y corre el mismo Verilog que va
 `SB_HFOSC`, `SB_LFOSC`, `SB_PLL40_CORE`/`SB_PLL40_PAD` (la frecuencia sale de DIVR/DIVF/DIVQ),
 `SB_GB`, `SB_IO` (entrada con pull-up, salida y tres estados) y `SB_RGBA_DRV`, con los pines del
 `.pcf`. Los pines de entrada se aprietan con el mouse; el LED RGB y los pines de salida se
-encienden, y una salida en alta impedancia se ve punteada.
+encienden, y una salida en alta impedancia se ve punteada. El puente OSC (R16), que une el oscilador
+de 12 MHz con el pin 20, se abre y se cierra con un clic, y viene abierto como en la placa.
 
 Partes que se conectan a pines de la placa: terminal UART, teclado 4×4, display de 7 segmentos
 multiplexado y display serie (registro de desplazamiento + latch). El cableado se guarda en un
