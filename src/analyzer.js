@@ -47,7 +47,7 @@ export function toVcd(top, sigs, lanes, hz, start, end) {
   const ps = cy => Math.round(((cy - start) * 1e12) / hz);
   const ev = lanes.flatMap((l, i) => l.t.map((t, k) => [t, i, l.v[k], l.z[k]])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   // Redes internas (u.c.q) en su $scope, para que el visor las muestre como árbol.
-  const out = [`$comment recording started at sim time ${+(start / hz).toFixed(9)} s $end`, '$timescale 1ps $end', `$scope module ${top} $end`];
+  const out = [`$comment recording started at sim time ${+(start / hz).toFixed(9)} s; one sample per clock cycle (${+(hz / 1e6).toFixed(4)} MHz) $end`, '$timescale 1ps $end', `$scope module ${top} $end`];
   let open = [];
   for (const i of sigs.map((_, i) => i).sort((a, b) => (sigs[a].name < sigs[b].name ? -1 : 1))) {
     const path = sigs[i].name.split('.'), leaf = path.pop();

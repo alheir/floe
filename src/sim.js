@@ -344,8 +344,11 @@ export function compile(json, top, pullups = {}) {
   for (const f of ffs) s[f.out] = f.init;
   for (const [n, m] of Object.entries(pullups)) if (inputs[n]) inputs[n].pullup |= m;
   for (const i of Object.values(inputs)) s[i.w] = i.pullup;    // pin suelto con pull-up = 1
+  // Sin el clock principal ni los osciladores: se muestrea una vez por ciclo, así que siempre se vería igual.
+  const isClock = b => srcOf(b) !== undefined || clockPorts.has(inputOf(b));
   const nets = Object.entries(mod.netnames)
-    .filter(([name, x]) => !x.hide_name && !clockPorts.has(name) && x.bits.length <= 32 && x.bits.some(b => typeof b === 'number') && x.bits.every(b => typeof b !== 'number' || src.has(b)))
+    .filter(([, x]) => !x.hide_name && x.bits.length <= 32 && x.bits.some(b => typeof b === 'number')
+      && x.bits.every(b => typeof b !== 'number' || (src.has(b) && !isClock(b))))
     .map(([name, x]) => ({ name, width: x.bits.length, file: x.attributes?.src?.split(':')[0] }));
   const core = factory(s, n, pc);
   core.eval();

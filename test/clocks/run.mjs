@@ -87,7 +87,7 @@ console.log('pull-up del .pcf: OK');
   assert.ok(vcd.endsWith('#833333\n'));
   // Grabación que empezó en el ciclo 3: el VCD arranca en 0 y anota el corrimiento.
   const v3 = toVcd('cnt', [sigs[1]], [{ t: [3, 4], v: [3, 4], z: [0, 0] }], 12e6, 3, 10);
-  assert.match(v3, /^\$comment recording started at sim time 2\.5e-7 s \$end\n/);
+  assert.match(v3, /^\$comment recording started at sim time 2\.5e-7 s; one sample per clock cycle \(12 MHz\) \$end\n/);
   assert.match(v3, /#0\nb011 !\n#83333\nb100 !\n#583333\n$/);
 }
 // Con Z: un bus de 2 bits, uno en tres estados.
@@ -112,6 +112,13 @@ endmodule`;
   const net = s6.nets.find(x => x.name === 'u.estado');
   assert.deepEqual(net, { name: 'u.estado', width: 2, file: 'fsm.v' });
   assert.ok(!s6.nets.some(x => x.name === 'clk'), 'el clock no se graba');
+  // Con SB_HFOSC: ni el clock ni su alias en un submódulo; un divisor sí.
+  const hf = await synth({ files: { 'hf.v': `module dv(input wire clk, output reg q = 0); always @(posedge clk) q <= ~q; endmodule
+module hf(output wire led); wire clk;
+  SB_HFOSC #(.CLKHF_DIV("0b00")) osc (.CLKHFPU(1'b1), .CLKHFEN(1'b1), .CLKHF(clk));
+  dv u (.clk(clk), .q(led)); endmodule` }, top: 'hf' });
+  const names = compile(hf, 'hf').nets.map(x => x.name);
+  assert.ok(!names.includes('clk') && !names.includes('u.clk') && names.includes('u.q'), names.join(' '));
   const states = stateNames(files)['fsm.v'].estado;
   assert.deepEqual([...states], [[0, 'IDLE'], [1, 'RUN'], [2, 'DONE']]);
   const sigs = [{ name: 'busy', width: 1 }, { name: 'u.estado', width: 2 }], lanes = sigs.map(() => ({ t: [], v: [], z: [] }));
