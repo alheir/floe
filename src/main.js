@@ -503,7 +503,7 @@ function partCard(x, i) {
 // datos son de la simulación actual.
 const REC_MAX = 2e6;                          // cambios en total; después se detiene
 const WINDOWS = [[100e-6, '100 µs'], [1e-3, '1 ms'], [10e-3, '10 ms'], [100e-3, '100 ms'], [1, '1 s']];
-let recording = false, rec = null, recN = 0, recEnd = 0, recFull = false, sigs = [], lanes = [], win = 10e-3, wave = null;
+let recT0 = 0, recording = false, rec = null, recN = 0, recEnd = 0, recFull = false, sigs = [], lanes = [], win = 10e-3, wave = null;
 let chosen = null;                            // nombres elegidos; null = los puertos
 
 const ports = () => [...Object.keys(sim.inputs).filter(n => !sim.clockPorts.has(n)), ...sim.outputs];
@@ -523,7 +523,7 @@ function recStart() {
   sigs = []; lanes = [];
   setSignals(chosen ?? ports());
   rec = sim.recorder(sigs.map(x => x.name), lanes);
-  recN = rec(cycles); recFull = false;
+  recN = rec(cycles); recFull = false; recT0 = cycles;
 }
 function recStop(full = false) { rec = null; recEnd = cycles; recFull = full; if (full) recording = false; drawAnalyzer(); }
 
@@ -545,7 +545,7 @@ function drawAnalyzer() {
   const sel = h('select', { onchange: e => { win = +e.target.value; paintWave(); } },
     ...WINDOWS.map(([s, txt]) => h('option', { value: s, textContent: txt, selected: s === win })));
   const vcd = h('button', { textContent: t('Download VCD'), disabled: !lanes.some(l => l.t.length), onclick: () => {
-    const a = h('a', { href: URL.createObjectURL(new Blob([toVcd(top.module, sigs, lanes, hz, rec ? cycles : recEnd)])), download: `${top.module}.vcd` });
+    const a = h('a', { href: URL.createObjectURL(new Blob([toVcd(top.module, sigs, lanes, hz, recT0, rec ? cycles : recEnd)])), download: `${top.module}.vcd` });
     a.click();
     URL.revokeObjectURL(a.href);
   } });

@@ -81,10 +81,14 @@ console.log('pull-up del .pcf: OK');
   assert.deepEqual(lanes[0], { t: [0, 1], v: [0, 1], z: [0, 0], last: 1, lastZ: 0 });
   assert.deepEqual(lanes[1].v, [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2]);
   assert.equal(n, 2 + 11);
-  const vcd = toVcd('cnt', sigs, lanes, 12e6, 10);
+  const vcd = toVcd('cnt', sigs, lanes, 12e6, 0, 10);
   assert.match(vcd, /\$var wire 3 " q \[2:0\] \$end/);
   assert.match(vcd, /#83333\n1!\nb001 "\n/);               // ciclo 1 a 12 MHz = 83 333 ps
   assert.ok(vcd.endsWith('#833333\n'));
+  // Grabación que empezó en el ciclo 3: el VCD arranca en 0 y anota el corrimiento.
+  const v3 = toVcd('cnt', [sigs[1]], [{ t: [3, 4], v: [3, 4], z: [0, 0] }], 12e6, 3, 10);
+  assert.match(v3, /^\$comment recording started at sim time 2\.5e-7 s \$end\n/);
+  assert.match(v3, /#0\nb011 !\n#83333\nb100 !\n#583333\n$/);
 }
 // Con Z: un bus de 2 bits, uno en tres estados.
 {
@@ -93,7 +97,7 @@ console.log('pull-up del .pcf: OK');
   const rec = s5.recorder(['p'], lanes);
   rec(0); s5.set('oe', 1); s5.eval(); rec(1);
   assert.deepEqual(lanes[0].z, [1, 0]);
-  assert.match(toVcd('tz', sigs, lanes, 12e6, 1), /#0\nb0z !\n#83333\nb01 !\n/);
+  assert.match(toVcd('tz', sigs, lanes, 12e6, 0, 1), /#0\nb0z !\n#83333\nb01 !\n/);
 }
 // Redes internas: el estado de una FSM en un submódulo, con sus nombres y en su $scope del VCD.
 {
@@ -115,7 +119,7 @@ endmodule`;
   rec(0); s6.set('go', 1);
   for (let cy = 1; cy <= 4; cy++) { s6.step(); rec(cy); }
   assert.deepEqual(lanes[1].v, [0, 1, 2, 0, 1]);
-  assert.match(toVcd('ft', sigs, lanes, 12e6, 4), /\$scope module ft \$end\n\$var wire 1 ! busy \$end\n\$scope module u \$end\n\$var wire 2 " estado \[1:0\] \$end\n\$upscope \$end\n\$upscope \$end\n\$enddefinitions/);
+  assert.match(toVcd('ft', sigs, lanes, 12e6, 0, 4), /\$scope module ft \$end\n\$var wire 1 ! busy \$end\n\$scope module u \$end\n\$var wire 2 " estado \[1:0\] \$end\n\$upscope \$end\n\$upscope \$end\n\$enddefinitions/);
 }
 console.log('analizador: OK');
 

@@ -41,13 +41,13 @@ function at(t, c) {
 const bits = (v, z, w) => Array.from({ length: w }, (_, b) => ((z >>> (w - 1 - b)) & 1 ? 'z' : (v >>> (w - 1 - b)) & 1)).join('');
 const hex = (v, w) => v.toString(16).toUpperCase().padStart(Math.ceil(w / 4), '0');
 
-// VCD para Surfer/GTKWave, en ps. end: último ciclo simulado.
-export function toVcd(top, sigs, lanes, hz, end) {
+// VCD para Surfer/GTKWave, en ps desde start (el ciclo en que empezó la grabación) hasta end.
+export function toVcd(top, sigs, lanes, hz, start, end) {
   const id = i => { let s = ''; do { s += String.fromCharCode(33 + (i % 94)); i = Math.floor(i / 94); } while (i); return s; };
-  const ps = cy => Math.round((cy * 1e12) / hz);
+  const ps = cy => Math.round(((cy - start) * 1e12) / hz);
   const ev = lanes.flatMap((l, i) => l.t.map((t, k) => [t, i, l.v[k], l.z[k]])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   // Redes internas (u.c.q) en su $scope, para que el visor las muestre como árbol.
-  const out = ['$timescale 1ps $end', `$scope module ${top} $end`];
+  const out = [`$comment recording started at sim time ${+(start / hz).toFixed(9)} s $end`, '$timescale 1ps $end', `$scope module ${top} $end`];
   let open = [];
   for (const i of sigs.map((_, i) => i).sort((a, b) => (sigs[a].name < sigs[b].name ? -1 : 1))) {
     const path = sigs[i].name.split('.'), leaf = path.pop();
