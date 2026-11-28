@@ -12,8 +12,14 @@ encienden, y una salida en alta impedancia se ve punteada. El puente OSC (R16), 
 de 12 MHz con el pin 20, se abre y se cierra con un clic, y viene abierto como en la placa.
 
 Partes que se conectan a pines de la placa: terminal UART, teclado 4×4, display de 7 segmentos
-multiplexado y display serie (registro de desplazamiento + latch). El cableado se guarda en un
-`upduino.json` en la carpeta del top.
+multiplexado, display serie (registro de desplazamiento + latch), LEDs y llaves o pulsadores. El
+cableado se guarda en un `upduino.json` en la carpeta del top.
+
+Placa portadora: el `upduino.json` puede describir una placa que va abajo de la UPduino. Las
+cadenas de 74HC595 (`sr595`) y 74HC165 (`sr165`) tienen un `id`, y las demás partes se cablean a
+sus bits en lugar de a un pin: `"out.q[12]"` es la salida 12 de la cadena `out`, y `"in.d[7]"`, la
+entrada 7 de la cadena `in`. `"clockPin": "35"` dice que el oscilador de la placa llega a ese pin.
+Ejemplo en `test/chain/`.
 
 Analizador lógico: graba ciclo a ciclo los puertos y las señales internas que se elijan (el estado
 de una FSM aparece con el nombre de su `localparam`), con zoom, cursor y exportación a VCD para

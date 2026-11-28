@@ -1,0 +1,7 @@
+set_io clk       35
+set_io sout_din  2
+set_io sout_sclk 3
+set_io sout_rclk 4
+set_io sin_shld  47
+set_io sin_sclk  46
+set_io sin_dout  48

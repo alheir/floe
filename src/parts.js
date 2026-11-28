@@ -40,7 +40,72 @@ export const KINDS = {
     },
     needs: [['seg', 'dig']],
   },
+  // Cadenas de shift registers de una placa portadora. 'src': la parte lo maneja y otras partes lo
+  // leen; 'sink': otras partes lo manejan. Ninguno va a pines: se cablean como "<id>.<señal>[bit]".
+  // No se sugieren por nombre (re que nunca coincide): vienen del upduino.json de la placa.
+  sr595: {
+    label: '74HC595 chain', short: '595',
+    signals: {
+      ser: { dir: 'out', width: 1, re: /(?!)/ },
+      sclk: { dir: 'out', width: 1, re: /(?!)/ },
+      rclk: { dir: 'out', width: 1, re: /(?!)/ },
+      q: { dir: 'src', width: 32 },
+    },
+    needs: [['ser', 'sclk', 'rclk']],
+  },
+  sr165: {
+    label: '74HC165 chain', short: '165',
+    signals: {
+      shld: { dir: 'out', width: 1, re: /(?!)/ },
+      sclk: { dir: 'out', width: 1, re: /(?!)/ },
+      ser: { dir: 'in', width: 1, re: /(?!)/ },
+      d: { dir: 'sink', width: 32 },
+    },
+    needs: [['shld', 'sclk', 'ser']],
+  },
+  leds: {
+    label: 'LEDs', short: 'LED',
+    signals: { led: { dir: 'out', width: 16, re: /(?!)/ } },
+    needs: [['led']],
+  },
+  switches: {
+    label: 'Switches', short: 'switch',
+    signals: { sw: { dir: 'in', width: 16, re: /(?!)/ } },
+    needs: [['sw']],
+  },
 };
+
+// 74HC595 encadenados (hasta 32 bits): en ↑sclk entra ser por el bit 0 y todo corre hacia el 31;
+// en ↑rclk el registro pasa a q. Con los dos flancos juntos, q toma lo de antes del corrimiento,
+// como el chip. Valores del ciclo anterior al flanco, como serial().
+export function sr595() {
+  let prev = { ser: 0, sclk: 0, rclk: 0 }, s = 0;
+  return {
+    init(set) { set('q', 0); },
+    update(c, v, set) {
+      const old = s;
+      if (v.sclk && !prev.sclk) s = ((s << 1) | prev.ser) >>> 0;
+      if (v.rclk && !prev.rclk) set('q', old);
+      prev = { ...v };
+      return Infinity;
+    },
+  };
+}
+
+// 74HC165 encadenados: con shld = 0 carga d (asincrónico); en ↑sclk con shld = 1 corre hacia el
+// bit 31, que es la salida serie (sale primero el 31). Entra 0 por el bit 0.
+export function sr165() {
+  let prev = { sclk: 0, shld: 1 }, s = 0, out = -1;
+  return {
+    update(c, v, set) {
+      if (!v.shld) s = v.d >>> 0;
+      else if (v.sclk && !prev.sclk && prev.shld) s = (s << 1) >>> 0;
+      prev = { ...v };
+      if (s >>> 31 !== out) set('ser', (out = s >>> 31));
+      return Infinity;
+    },
+  };
+}
 
 // UART 8N1. cpb = ciclos de clock por bit (puede no ser entero).
 export function uart(cpb) {

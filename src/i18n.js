@@ -39,6 +39,7 @@ const ES = {
   'Clock: SB_LFOSC at 10 kHz.': 'Clock: SB_LFOSC a 10 kHz.',
   'Clock: PLL at {0} MHz, from {1}.': 'Clock: PLL a {0} MHz, desde {1}.',
   '12 MHz oscillator, OSC jumper': 'oscilador de 12 MHz, puente OSC',
+  '12 MHz oscillator, from the board': 'oscilador de 12 MHz, desde la placa',
   'Clock: {0} on pin 20, but the OSC jumper is open: no clock (click OSC on the board).':
     'Clock: {0} en el pin 20, pero el puente OSC está abierto: no hay clock (clic en OSC en la placa).',
   'No clock: the OSC jumper is open (click OSC on the board).': 'Sin clock: el puente OSC está abierto (clic en OSC en la placa).',
@@ -93,6 +94,11 @@ const ES = {
   'Serial 7-segment display': 'Display serie de 7 segmentos',
   'serial display': 'display serie',
   'Multiplexed 7-segment display': 'Display de 7 segmentos multiplexado',
+  '74HC595 chain': 'Cadena de 74HC595',
+  '74HC165 chain': 'Cadena de 74HC165',
+  'Switches': 'Llaves',
+  'switch': 'llave',
+  'Wiring': 'Cableado',
   // sim.js, project.js, synth.js
   'module {0} not found': 'no está el módulo {0}',
   '{0}: {1} bits (32 max in this version)': '{0}: {1} bits (máximo 32 en esta versión)',

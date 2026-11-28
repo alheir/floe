@@ -95,6 +95,10 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .display { background: #0d0d0d; border-radius: var(--r); padding: 8px; max-width: 320px; }
 .display rect, .display circle { fill: var(--seg-off); }
 .display .on { fill: var(--seg-on); }
+.lamparas, .llaves { display: flex; flex-wrap: wrap; gap: 6px; }
+.lampara { width: 14px; height: 14px; border-radius: 50%; background: var(--seg-off); }
+.lampara.on { background: var(--seg-on); box-shadow: 0 0 6px var(--seg-on); }
+.llaves .tecla { width: 32px; height: 32px; font-size: 12px; }
 h1 span { font-weight: 400; color: var(--fg-muted); margin-left: 4px; }
 #idioma { margin-left: auto; padding: 4px 6px; }
 body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-radius: var(--r); background: var(--err); color: #fff; font-size: 11px; vertical-align: middle; }

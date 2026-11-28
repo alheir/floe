@@ -12,7 +12,7 @@ const out = join(root, 'test', '_fixture');
 const proj = join(out, 'proj');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(proj, { recursive: true });
-for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz', 'pll']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
+for (const d of ['led', 'echo', 'serial', 'seg7', 'keypadz', 'pll', 'chain']) cpSync(join(root, 'test', d), join(proj, d), { recursive: true });
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } });
 await server.listen();
@@ -141,6 +141,20 @@ try {
   if (!/from upduino\.json/.test(await page.textContent('#log'))) fail('no tomó el upduino.json');
   await shows([0x06, 0x5b, 0x4f, 0x66], 'seg7');
   console.log('seg7: OK');
+
+  // Placa portadora: cadenas 595/165 y partes cableadas a sus bits ("out.q[3]"), clock en el pin 35.
+  // "123" + las filas del teclado en hex; las llaves vuelven por los LEDs.
+  await correr('chain/top_chain.v');
+  if (!/Clock: port clk at 12 MHz \(12 MHz oscillator, from the board\)/.test(await page.textContent('#log'))) fail(`cadena: ${await page.textContent('#log')}`);
+  await shows([0x06, 0x5b, 0x4f, 0x3f], 'cadena');
+  await page.click('.llaves .tecla >> nth=3');
+  await page.waitForFunction(() => [...document.querySelectorAll('.lampara')].map(l => +l.classList.contains('on')).join('') === '0001000000000000', null, { timeout: 10_000 })
+    .catch(() => fail('cadena: la llave 3 debería prender sólo el LED 3'));
+  const k7 = page.locator('.teclado .tecla', { hasText: '7' });
+  await k7.dispatchEvent('pointerdown', { pointerId: 1 });
+  await shows([0x06, 0x5b, 0x4f, 0x66], 'cadena, tecla 7 (fila 2)');
+  await k7.dispatchEvent('pointerup', { pointerId: 1 });
+  console.log('cadena: OK');
 
   // Teclado con columnas inactivas en Z: la tecla 6 (columna 2, fila 1) deja code = 1001.
   await correr('keypadz/top_kz.v');

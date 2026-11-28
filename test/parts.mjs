@@ -1,7 +1,7 @@
 // Partes sin navegador ni Yosys: secuencias de ciclos a mano.
 //   node test/parts.mjs
 import assert from 'node:assert/strict';
-import { uart, keypad, serial, seg7, decodeSerial } from '../src/parts.js';
+import { uart, keypad, serial, seg7, sr595, sr165, decodeSerial } from '../src/parts.js';
 import { parsePcf } from '../src/board.js';
 
 // UART: lo que una manda por rx lo recibe la otra por tx (como un cable), a 104 y 417 ciclos/bit.
@@ -108,6 +108,40 @@ for (const cpb of [104.17, 416.67]) {
   const g = d.read(4100);                            // desde cero: sólo el último estado (dígito 4, "4")
   assert.equal(g[3 * 8 + 1], 1);
   assert.equal(g[1], 0);
+}
+
+// 595: 32 bits entran por ser (el primero termina en el 31); q no cambia hasta ↑rclk, y con los
+// dos flancos juntos toma lo de antes del corrimiento.
+{
+  const r = sr595(), word = 0xa5c3_0f81;
+  let q = null, c = 0;
+  const put = v => r.update(c++, v, (_, x) => { q = x; });
+  r.init((_, x) => { q = x; });
+  put({ ser: 0, sclk: 0, rclk: 0 });
+  for (let i = 31; i >= 0; i--) { const b = (word >>> i) & 1; put({ ser: b, sclk: 0, rclk: 0 }); put({ ser: b, sclk: 1, rclk: 0 }); }
+  assert.equal(q, 0, 'sin ↑rclk, q sigue en 0');
+  put({ ser: 0, sclk: 0, rclk: 0 });
+  put({ ser: 0, sclk: 1, rclk: 1 });
+  assert.equal(q, word, 'q toma el registro de antes del corrimiento');
+  put({ ser: 0, sclk: 0, rclk: 0 });
+  put({ ser: 0, sclk: 0, rclk: 1 });
+  assert.equal(q, (word << 1) >>> 0);
+}
+
+// 165: con shld = 0 carga d (y sigue sus cambios); con shld = 1, cada ↑sclk saca el bit siguiente.
+{
+  const r = sr165(), word = 0x8000_0001 | 0x1234_5670;
+  let ser = null, c = 0;
+  const put = v => r.update(c++, v, (_, x) => { ser = x; });
+  put({ shld: 0, sclk: 0, d: 0 });
+  assert.equal(ser, 0);
+  put({ shld: 0, sclk: 0, d: word });
+  const got = [ser];
+  put({ shld: 1, sclk: 0, d: 0 });
+  for (let i = 0; i < 31; i++) { put({ shld: 1, sclk: 1, d: 0 }); got.push(ser); put({ shld: 1, sclk: 0, d: 0 }); }
+  assert.equal(parseInt(got.join(''), 2) >>> 0, word >>> 0, 'sale el 31 primero');
+  put({ shld: 1, sclk: 1, d: 0 });
+  assert.equal(ser, 0, 'entra 0 por el bit 0');
 }
 
 // .pcf: -pullup yes por bit; -pullup_resistor no se toma como nombre de puerto.
