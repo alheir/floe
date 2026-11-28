@@ -434,7 +434,7 @@ function loadParts() {
       config = (j.parts ?? []).filter(x => KINDS[x.kind]).map(x => {
         const c = newPart(x.kind), opts = { ...c.opts, ...x.opts };
         // Sin n ni chips (upduino.json anteriores): tantos bits como pines traiga, y cadenas de 32 bits.
-        for (const s of Object.keys(c.pins)) if (KINDS[x.kind].signals[s].resize && x.opts?.n == null && x.pins?.[s]) opts.n = Math.min(16, x.pins[s].length);
+        for (const s of Object.keys(c.pins)) if (KINDS[x.kind].signals[s].resize && x.opts?.n == null && x.pins?.[s]) opts.n = Math.min(16, Math.max(1, x.pins[s].reduce((m, p, k) => (p ? k + 1 : m), 0)));
         if (isChain(c) && x.opts?.chips == null) opts.chips = 4;
         for (const s of Object.keys(c.pins)) c.pins[s] = Array.from({ length: sizeOf(x.kind, s, opts) }, (_, k) => String(x.pins?.[s]?.[k] ?? c.pins[s][k] ?? ''));
         return { ...c, ...(x.id && { id: String(x.id) }), ...(x.name && { name: String(x.name) }), opts };
@@ -643,7 +643,7 @@ function partCard(x, i) {
   } }));
   const label = k => String(c.opts.labels?.[k] ?? k);
   const check = (k, text, fn = restart) => h('label', {}, h('input', { type: 'checkbox', checked: !!c.opts[k], onchange: e => { c.opts[k] = e.target.checked; fn(); } }), ` ${text}`);
-  let body = [];
+  let body = [], cfg = [];
   if (c.kind === 'uart') {
     const pre = h('pre', { className: 'term' });
     part.onByte = (b, err) => {
@@ -657,7 +657,8 @@ function partCard(x, i) {
       e.target.value = ''; poke();
     } });
     const baud = h('input', { type: 'number', value: c.opts.baud, min: 300, onchange: e => { c.opts.baud = +e.target.value; restart(); } });
-    body = [pre, send, h('div', { className: 'opts' }, h('label', {}, 'baud ', baud), check('crlf', t('append \\r\\n'), () => {}))];
+    body = [pre, send];
+    cfg = [h('label', {}, 'baud ', baud), check('crlf', t('append \\r\\n'), () => {})];
   } else if (c.kind === 'keypad') {
     const btn = KEYS.flatMap((r, f) => [...r].map((k, col) => {
       const b = h('button', { className: 'tecla', textContent: k });
@@ -669,7 +670,8 @@ function partCard(x, i) {
     }));
     keypad = { part, btn };
     const pol = c.pins.row.some(Boolean) ? (rowPullup(c) ? t('rows with pull-up, active column at 0') : t('rows without pull-up: external pull-down, active column at 1')) : '';
-    body = [h('div', { className: 'teclado' }, ...btn), h('div', { className: 'opts' }, check('bounce', t('5 ms bounce')), h('span', { className: 'nota' }, pol))];
+    body = [h('div', { className: 'teclado' }, ...btn)];
+    cfg = [check('bounce', t('5 ms bounce')), h('span', { className: 'nota' }, pol)];
   } else if (c.kind === 'serial') {
     const { svgD, segs } = digits();
     const raw = h('div', { className: 'nota crudo', textContent: t('Waiting for a frame (latch edge).') });
@@ -684,8 +686,8 @@ function partCard(x, i) {
     draw();
     const edge = h('select', { onchange: e => { c.opts.latchRise = part.latchRise = e.target.value === '1'; } },
       h('option', { value: '0', textContent: t('latch on ↓'), selected: !c.opts.latchRise }), h('option', { value: '1', textContent: t('latch on ↑'), selected: c.opts.latchRise }));
-    body = [svgD, raw, h('div', { className: 'opts' }, edge,
-      check('digitsRev', t('right digit first'), draw), check('bitsRev', t('reversed bits (dp/MSB first)'), draw), check('activeLow', t('segment on at 0'), draw))];
+    body = [svgD, raw];
+    cfg = [edge, check('digitsRev', t('right digit first'), draw), check('bitsRev', t('reversed bits (dp/MSB first)'), draw), check('activeLow', t('segment on at 0'), draw)];
   } else if (c.kind === 'sr595' || c.kind === 'sr165') {
     // 4 chips de 8 bits (arriba, 31..24), cada bit con la parte que lo usa y su valor en vivo.
     const key = `${c.id}.${c.kind === 'sr595' ? 'q' : 'd'}`, nb = chainBits(c), names = Array(nb).fill('');
@@ -701,12 +703,13 @@ function partCard(x, i) {
       })));
     x.paint = () => cells.forEach((e, b) => e.classList.toggle('on', !!((vb[key] >>> b) & 1)));
     x.paint();
-    body = [h('div', { className: 'chips' }, ...chips), h('div', { className: 'opts' }, count('chips', 4, t('chips')),
-      h('span', { className: 'nota' }, c.kind === 'sr595' ? t('{0}: the first bit shifted in ends up in {1}.', key, nb - 1) : t('{0}: bit {1} comes out first.', key, nb - 1)))];
+    body = [h('div', { className: 'chips' }, ...chips), h('div', { className: 'nota' }, c.kind === 'sr595' ? t('{0}: the first bit shifted in ends up in {1}.', key, nb - 1) : t('{0}: bit {1} comes out first.', key, nb - 1))];
+    cfg = [count('chips', 4, t('chips'))];
   } else if (c.kind === 'leds') {
     const ks = c.pins.led.map((_, k) => k).reverse(), lamps = ks.map(k => { const e = h('span', { className: 'lampara' }); e.dataset.bit = k; return e; });
     x.paint = () => ks.forEach((k, j) => lamps[j].classList.toggle('on', !!((part.v >> k) & 1)));
-    body = [h('div', { className: 'lamparas' }, ...ks.map((k, j) => unit(lamps[j], label(k)))), h('div', { className: 'opts' }, count('n', 16, t('LEDs')))];
+    body = [h('div', { className: 'lamparas' }, ...ks.map((k, j) => unit(lamps[j], label(k))))];
+    cfg = [count('n', 16, t('LEDs'))];
   } else if (c.kind === 'switches') {
     // Llaves (cada clic alterna) o pulsadores (opts.momentary: 1 mientras se mantienen).
     const put = (k, on) => { part.v = (part.v & ~(1 << k)) | (+on << k); x.set('sw', part.v); poke(); };
@@ -724,7 +727,8 @@ function partCard(x, i) {
       b.dataset.bit = k;
       return unit(b, label(k));
     });
-    body = [h('div', { className: 'llaves' }, ...btns), h('div', { className: 'opts' }, count('n', 16, t('how many')), check('momentary', t('push buttons (1 while held)')))];
+    body = [h('div', { className: 'llaves' }, ...btns)];
+    cfg = [count('n', 16, t('how many')), check('momentary', t('push buttons (1 while held)'))];
   } else {
     const { svgD, segs } = digits();
     // Brillo según la fracción de tiempo encendido; con 4 dígitos multiplexados, 1/4 es el máximo normal.
@@ -733,15 +737,27 @@ function partCard(x, i) {
       segs.flat().forEach((e, k) => { e.classList.toggle('on', f[k] > 0.01); e.style.opacity = f[k] > 0.01 ? Math.min(1, 0.4 + 2.4 * f[k]) : ''; });
     };
     const pol = (k, text) => check(k, text, () => { part[k] = c.opts[k]; });
-    body = [svgD, h('div', { className: 'opts' }, pol('segLow', t('segments active low')), pol('digLow', t('digits active low')))];
+    body = [svgD];
+    cfg = [pol('segLow', t('segments active low')), pol('digLow', t('digits active low'))];
   }
-  return h('section', { className: 'parte' },
-    h('header', {}, h('b', { textContent: c.name ?? t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
-    // Muchos bits o cableada a una cadena: el cableado en pocas líneas; al abrirlo, los selectores.
-    // Arranca abierto si no hay nada conectado.
-    Object.values(c.pins).flat().some(p => REF.test(p)) || Object.values(c.pins).flat().length > 4
-      ? h('details', { className: 'cableado', open: x.c.wiringOpen ?? !Object.values(c.pins).flat().some(Boolean), ontoggle: e => { x.c.wiringOpen = e.target.open; } }, h('summary', { className: 'nota crudo' }, ...wiringText(c).map(l => h('div', { textContent: l }))), h('div', { className: 'cables' }, ...wires))
-      : h('div', { className: 'cables' }, ...wires), ...body);
+  // Muchos bits o cableada a una cadena: el cableado en pocas líneas; al abrirlo, los selectores.
+  const all = Object.values(c.pins).flat(), lines = wiringText(c);
+  const wiring = all.some(p => REF.test(p)) || all.length > 4
+    ? h('details', { className: 'cableado', open: c.wiringOpen ?? !all.some(Boolean), ontoggle: e => { c.wiringOpen = e.target.open; } },
+      h('summary', { className: 'nota crudo' }, ...lines.map(l => h('div', { textContent: l }))), h('div', { className: 'cables' }, ...wires))
+    : h('div', { className: 'cables' }, ...wires);
+  // Uso a la vista; cableado y ajustes detrás de ⚙ (abierto si no hay nada conectado). Plegada por el
+  // título, muestra el cableado en una línea; las cadenas arrancan plegadas (son infraestructura).
+  c.cfgOpen ??= !all.some(Boolean);
+  c.folded ??= isChain(c) && all.some(Boolean);
+  const ajustes = h('div', { className: 'ajustes', hidden: !c.cfgOpen }, wiring, ...(cfg.length ? [h('div', { className: 'opts' }, ...cfg)] : []));
+  const act = (title, text, fn) => h('button', { className: 'quitar', title, textContent: text, onclick: e => { e.preventDefault(); fn(); } });
+  const gear = act(t('Wiring and options'), '⚙', () => { c.cfgOpen = ajustes.hidden; ajustes.hidden = !c.cfgOpen; gear.classList.toggle('activo', c.cfgOpen); });
+  gear.classList.toggle('activo', c.cfgOpen);
+  return h('details', { className: 'parte', open: !c.folded, ontoggle: e => { c.folded = !e.target.open; } },
+    h('summary', {}, h('b', { textContent: c.name ?? t(K.label) }), h('span', { className: 'resumen nota', textContent: lines.join(' · ') }),
+      gear, act(t('Remove'), '×', () => { config.splice(i, 1); restart(); })),
+    ajustes, ...body);
 }
 
 // ---------- analizador lógico ----------

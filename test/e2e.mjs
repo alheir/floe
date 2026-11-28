@@ -158,11 +158,11 @@ try {
   if (!/led15.*led0/s.test(chips) || !chips.includes('seg.dp') || !chips.includes('row3')) fail(`cadena: el mapa de bits no nombra las partes: ${chips.slice(0, 200)}`);
   if (!(await page.textContent('#partes')).includes('led0..led15 ← out.q[16..31]')) fail('cadena: falta el cableado compacto');
   // A mano: LEDs nuevos con un bit cableado a la cadena desde el selector (optgroup de la 595).
-  await page.selectOption('#partes .opts select', 'leds');
-  const nueva = page.locator('section.parte').last();
+  await page.selectOption('#partes > .opts select', 'leds');
+  const nueva = page.locator('.parte').last();
   await nueva.locator('select.llenar').selectOption('out.q[16]');
   await page.click('.llave[data-bit="3"]');
-  await page.waitForFunction(() => [...document.querySelectorAll('section.parte')].at(-1).querySelector('.lampara[data-bit="3"]')?.classList.contains('on'), null, { timeout: 10_000 })
+  await page.waitForFunction(() => [...document.querySelectorAll('.parte')].at(-1).querySelector('.lampara[data-bit="3"]')?.classList.contains('on'), null, { timeout: 10_000 })
     .catch(() => fail('cadena: el LED cableado a mano desde out.q[16] no prende el 3 con la llave 3'));
   console.log('cadena: OK');
 

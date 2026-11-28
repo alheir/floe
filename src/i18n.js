@@ -109,6 +109,8 @@ const ES = {
   'Not connected: click to wire it.': 'Sin conectar: clic para cablearla.',
   'in order from…': 'en orden desde…',
   'chips': 'chips',
+  'More…': 'Más…',
+  'Wiring and options': 'Cableado y opciones',
   'how many': 'cantidad',
   // sim.js, project.js, synth.js
   'module {0} not found': 'no está el módulo {0}',

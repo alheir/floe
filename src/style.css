@@ -155,3 +155,18 @@ body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-
 @keyframes done { 0% { fill: #3a3f44; } 30% { fill: var(--on); } 100% { fill: #3a3f44; } }
 @keyframes destello { 30% { fill: #fff; } }
 @media (prefers-reduced-motion: reduce) { #placa * { animation: none !important; } }
+/* Tarjeta de parte: título plegable, ⚙ y × a la derecha; plegada muestra el cableado en una línea. */
+details.parte > summary { display: flex; gap: 8px; align-items: center; cursor: pointer; list-style: none; }
+details.parte > summary::-webkit-details-marker { display: none; }
+details.parte > summary::before { content: '▸'; color: var(--fg-muted); font-size: 11px; }
+details.parte[open] > summary::before { content: '▾'; }
+details.parte > summary b { white-space: nowrap; }
+details.parte .resumen { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; }
+details.parte[open] .resumen { visibility: hidden; }
+details.parte > summary .quitar { flex: none; }
+details.parte > summary .quitar.activo { background: var(--accent-fill); color: #fff; border-color: var(--accent-fill); }
+.ajustes { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-radius: var(--r); background: var(--bg-alt); }
+.leyenda details summary { cursor: pointer; display: inline; }
+details.parte { display: block; }
+details.parte > * + * { margin-top: 8px; }
+.ajustes[hidden] { display: none; }
