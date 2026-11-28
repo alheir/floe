@@ -212,7 +212,7 @@ export function compile(json, top, pullups = {}) {
       if (UNARY[c.type]) {
         if (['$not', '$pos', '$neg'].includes(c.type)) a = signed(c, 'A') ? sx(a, wa, wy) : a;
         const op = UNARY[c.type].replace('ones(wa)', String(mk(wa))).replace(/mask\(/g, `msk${wy}(`);
-        code = `((a) => ${op})(${a})`;
+        code = `(a = ${a}, ${op})`;
       } else {
         const B = c.connections.B, wb = B.length, sgn = signed(c, 'A') && signed(c, 'B');
         let b = gather(B);
@@ -222,7 +222,7 @@ export function compile(json, top, pullups = {}) {
         else if (c.type === '$sshr' && signed(c, 'A')) a = `toS(${a}, ${wa})`;
         const op = BINARY[c.type];
         if (sgn && ['$lt', '$le', '$gt', '$ge'].includes(c.type)) { a = `toS(${a}, ${W})`; b = `toS(${b}, ${W})`; }
-        code = `((a, b) => ${op.replace(/mask\(/g, `msk${wy}(`)})(${a}, ${b})`;
+        code = `(a = ${a}, b = ${b}, ${op.replace(/mask\(/g, `msk${wy}(`)})`;
       }
     }
     comb.push({ name, out: Y, deps: new Set(deps), code });
@@ -300,7 +300,8 @@ export function compile(json, top, pullups = {}) {
     'const toS = (v, w) => (w >= 32 ? v | 0 : (v << (32 - w)) >> (32 - w));',
     'const par = v => { v ^= v >>> 16; v ^= v >>> 8; v ^= v >>> 4; v ^= v >>> 2; v ^= v >>> 1; return v & 1; };',
   ].join('\n');
-  const evalBody = order.map(c => `s[${c.out}] = ${c.code};`).join('\n');
+  // a y b: temporales de las celdas unarias y binarias (en vez de una función por celda).
+  const evalBody = `let a = 0, b = 0;\n${order.map(c => `s[${c.out}] = ${c.code};`).join('\n')}`;
   const idx = new Map(ffs.map((f, i) => [f, i]));
   const calc = list => list.map(f => `n[${idx.get(f)}] = ${f.code};`).join('\n');
   const put = list => list.map(f => `s[${f.out}] = n[${idx.get(f)}];`).join('\n');
@@ -320,11 +321,13 @@ export function compile(json, top, pullups = {}) {
   const full = neg.length > 0 || der.length > 0;
   const ms = master !== undefined && master !== null ? src.get(master) : null;
   const setClk = v => (ms ? `s[${ms.w}] = ${v ? `(s[${ms.w}] | ${(1 << ms.off) >>> 0}) >>> 0` : `(s[${ms.w}] & ${(~(1 << ms.off)) >>> 0}) >>> 0`};` : '');
+  // Al final de cada paso todo queda evaluado: el eval del principio sólo hace falta si set()
+  // cambió una entrada (dirty).
   const stepBody = full
-    ? `this.eval(); this.der();
+    ? `if (this.dirty) { this.dirty = false; this.eval(); this.der(); }
       ${calc(pos)} ${setClk(1)} ${put(pos)} this.eval(); this.der();
       ${calc(neg)} ${setClk(0)} ${put(neg)} this.eval(); this.der();`
-    : 'this.eval(); this.tick(); this.eval();';
+    : 'if (this.dirty) { this.dirty = false; this.eval(); } this.tick(); this.eval();';
   const outBody = Object.entries(outputs).map(([k, bits]) => `${JSON.stringify(k)}: ${gather(bits)}`).join(',\n');
   // Habilitación de una lista de bits de salida: el bit de oe si es de tres estados, 0 si es una z
   // constante y 1 si no.
@@ -335,6 +338,7 @@ export function compile(json, top, pullups = {}) {
 
   const factory = new Function('s', 'n', 'pc', `${helpers}
     return {
+      dirty: true,
       eval() { ${evalBody} },
       tick() { ${tickBody} },
       der() { ${derBody} },
@@ -359,7 +363,7 @@ export function compile(json, top, pullups = {}) {
   return {
     inputs, outputs: Object.keys(outputs), drivers, clock, clockPorts, words, s,
     stats: { comb: comb.length, ffs: ffs.length, derived: der.length, negedge: neg.length },
-    set(name, v) { const i = inputs[name]; if (!i) throw new Error(t('no input {0}', name)); s[i.w] = v >>> 0 & mk(i.width); },
+    set(name, v) { const i = inputs[name]; if (!i) throw new Error(t('no input {0}', name)); s[i.w] = v >>> 0 & mk(i.width); core.dirty = true; },
     eval: () => core.eval(), read: () => core.read(), readZ: () => core.readZ(),
     // Función que devuelve los bits de salida `refs` ([{name, i}]) concatenados (el primero en el bit 0).
     probe(refs) {

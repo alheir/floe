@@ -412,7 +412,7 @@ function saveParts() {
 }
 
 const restart = () => { stop(); start(); };
-const poke = () => { next = 0; };           // que las partes corran en el próximo ciclo (acción del usuario)
+const poke = () => { next = 0; for (const x of inst) x.next = 0; };   // que las partes corran en el próximo ciclo (acción del usuario)
 
 function wireParts() {
   usedBy = {};
@@ -442,7 +442,9 @@ function wireParts() {
       : c.kind === 'serial' ? Object.assign(serial(), { latchRise: c.opts.latchRise })
       : Object.assign(seg7(), { segLow: c.opts.segLow, digLow: c.opts.digLow });
     part.init?.(set);
-    return { c, part, set, outs: outsOf };
+    // mask: sus bits en probe(); lv/lz/next: lo último que vio y el ciclo que pidió.
+    const mask = outsOf.flatMap(o => o.bits).reduce((m, j) => (j < 0 ? m : (m | (1 << j)) >>> 0), 0);
+    return { c, part, set, outs: outsOf, mask, lv: -1, lz: -1, next: 0 };
   });
   probe = watched.length ? sim.probe(watched) : null;
   zprobe = watched.length ? sim.zprobe(watched) : null;
@@ -450,13 +452,16 @@ function wireParts() {
 }
 
 // v y z: los bits observados (valor y alta impedancia); cada parte recibe los de sus señales.
+// Una parte corre sólo si cambió alguno de sus bits o llegó el ciclo que pidió.
 function resolve(cy, v, z) {
   let n = Infinity;
   const pick = (w, bits) => bits.reduce((a, j, k) => (j < 0 ? a : a | (((w >>> j) & 1) << k)), 0);
   for (const x of inst) {
+    if (!(((v ^ x.lv) | (z ^ x.lz)) & x.mask) && cy < x.next) { if (x.next < n) n = x.next; continue; }
+    x.lv = v; x.lz = z;
     const vals = {}, zs = {};
     for (const o of x.outs) { vals[o.s] = pick(v, o.bits); zs[o.s] = pick(z, o.bits); }
-    const r = x.part.update(cy, vals, x.set, zs);
+    const r = (x.next = x.part.update(cy, vals, x.set, zs));
     if (r < n) n = r;
   }
   return n;
