@@ -102,6 +102,16 @@ try {
   await page.waitForSelector('#analizador button:text("Live")', { state: 'hidden' });
   console.log('cursor y zoom: OK');
 
+  // Síntesis real: nextpnr en el worker, con la base del UP5K de public/, y el .bin.
+  await page.click('#chip');
+  await page.waitForSelector('#reporte button:text("Download top_led.bin"), #reporte .err', { timeout: 180_000 });
+  const rep = await page.textContent('#reporte');
+  if (!/LC 6\/5280/.test(rep) || !/clk: [\d.]+ MHz \(PASS at 48\.00 MHz\)/.test(rep)) fail(`chip: ${rep}`);
+  const [bin] = await Promise.all([page.waitForEvent('download'), page.click('#reporte button:text("Download top_led.bin")')]);
+  const size = (await (await import('node:fs/promises')).stat(await bin.path())).size;
+  if (size !== 104090) fail(`chip: el .bin tiene ${size} B`);
+  console.log('chip: OK');
+
   // Eco: lo que se manda por rx vuelve por tx a la terminal.
   await correr('echo/top_echo.v');
   await page.fill('.enviar', 'hello 123');

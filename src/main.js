@@ -44,25 +44,26 @@ $('carpeta').addEventListener('change', async e => {
   const sel = $('top');
   sel.innerHTML = '';
   for (const [i, t] of tops.entries()) sel.add(new Option(`${t.module} — ${t.path}`, i));
-  sel.disabled = $('correr').disabled = !tops.length;
+  sel.disabled = $('correr').disabled = $('chip').disabled = !tops.length;
   log(t('{0} files, {1} top candidates.', Object.keys(fs).length, tops.length));
 });
 
 // Un solo worker: el .wasm de Yosys se compila una vez. #correr está deshabilitado mientras sintetiza.
 let worker = null;
-function synthInWorker(args) {
+// job 'sim' (para simular) o 'chip' (nextpnr). Uno a la vez: los dos botones quedan deshabilitados.
+function synthInWorker(args, job = 'sim') {
   worker ??= new Worker(new URL('./synth.worker.js', import.meta.url), { type: 'module' });
+  $('correr').disabled = $('chip').disabled = true;
   return new Promise((ok, fail) => {
     worker.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data.json));
     worker.onerror = e => { worker.terminate(); worker = null; fail(new Error(e.message)); };
-    worker.postMessage({ args, lang });
-  });
+    worker.postMessage({ job, args, lang, chipdb: new URL('chipdb-5k.bin.gz', document.baseURI).href });
+  }).finally(() => { $('correr').disabled = $('chip').disabled = !tops.length; });
 }
 
 $('correr').addEventListener('click', async () => {
   stop();
   const tp = tops[$('top').value];
-  $('correr').disabled = true;
   try {
     log(t('Synthesizing {0} with Yosys (WASM)…', tp.module));
     const { files, lib, data, pcf, pcfPath } = filesFor(fs, tp.path);
@@ -86,8 +87,49 @@ $('correr').addEventListener('click', async () => {
   } catch (err) {
     log(err.message, true);
   }
-  $('correr').disabled = false;
 });
+// ---------- síntesis real (nextpnr) ----------
+let chipdbLoaded = false;
+$('chip').addEventListener('click', async () => {
+  const tp = tops[$('top').value];
+  const { files, lib, data, pcf } = filesFor(fs, tp.path);
+  const t0 = performance.now();
+  $('reporte').replaceChildren(h('section', { className: 'parte' }, h('header', {}, h('b', { textContent: t('Chip: {0}', tp.module) })),
+    h('div', { className: 'nota', textContent: chipdbLoaded ? t('Yosys synth_ice40, nextpnr and icepack…')
+      : t('Yosys synth_ice40, nextpnr and icepack… The first time it downloads the UP5K database (23 MB).') })));
+  try {
+    const r = await synthInWorker({ files, lib, data, top: tp.module, pcf }, 'chip');
+    chipdbLoaded = true;
+    chipReport(tp, r, (performance.now() - t0) / 1000, !!pcf);
+  } catch (err) {
+    $('reporte').querySelector('.nota').replaceWith(h('pre', { className: 'err', textContent: err.message }));
+  }
+});
+
+function chipReport(tp, r, secs, hasPcf) {
+  const c = r.cells, sum = re => Object.entries(c).filter(([k]) => re.test(k)).reduce((a, [, n]) => a + n, 0);
+  const yosysLine = [['LUT4', sum(/^SB_LUT4$/)], ['FF', sum(/^SB_DFF/)], ['CARRY', sum(/^SB_CARRY$/)], ['BRAM', sum(/^SB_RAM40/)], ['DSP', sum(/^SB_MAC16$/)]]
+    .filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(' · ');
+  const NAMES = { ICESTORM_LC: 'LC', ICESTORM_RAM: 'BRAM', SB_IO: 'IO', ICESTORM_SPRAM: 'SPRAM', ICESTORM_DSP: 'DSP', SB_GB: 'GB' };
+  const util = Object.entries(NAMES).filter(([k]) => r.util[k]?.used || k === 'ICESTORM_LC')
+    .map(([k, n]) => `${n} ${r.util[k].used}/${r.util[k].available} (${Math.round((100 * r.util[k].used) / r.util[k].available)} %)`).join(' · ');
+  const fmax = Object.entries(r.fmax).map(([clk, f]) => h('div', { className: f.achieved >= f.constraint ? 'ok' : 'err',
+    textContent: t('{0}: {1} MHz ({2} at {3} MHz)', clk, f.achieved.toFixed(2), f.achieved >= f.constraint ? 'PASS' : 'FAIL', f.constraint.toFixed(2)) }));
+  const bin = h('button', { textContent: t('Download {0}.bin', tp.module), onclick: () => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([r.bin])), download: `${tp.module}.bin` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } });
+  $('reporte').replaceChildren(h('section', { className: 'parte' },
+    h('header', {}, h('b', { textContent: t('Chip: {0}', tp.module) }), h('span', { className: 'nota', textContent: t('{0} s', secs.toFixed(1)) })),
+    h('div', { className: 'nota', textContent: `Yosys: ${yosysLine}` }),
+    h('div', { className: 'nota', textContent: `nextpnr: ${util}` }),
+    ...(fmax.length ? fmax : [h('div', { className: 'nota', textContent: t('No clock constraint: no fmax.') })]),
+    ...(r.path ? [h('details', {}, h('summary', { textContent: t('Critical path') }), h('pre', { className: 'camino', textContent: r.path }))] : []),
+    ...(hasPcf ? [] : [h('div', { className: 'err', textContent: t('No .pcf: nextpnr placed the pins anywhere. Do not flash this .bin.') })]),
+    h('div', { className: 'opts' }, bin, h('span', { className: 'nota', textContent: t('Flash it with iceprog, which comes with Apio: apio raw -- iceprog {0}.bin', tp.module) }))));
+}
+
 $('pausa').addEventListener('click', () => (running ? stop() : resume()));
 $('reiniciar').addEventListener('click', () => { stop(); start(); });
 

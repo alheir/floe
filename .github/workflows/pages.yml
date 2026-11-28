@@ -34,7 +34,7 @@ jobs:
       - name: main y dev
         run: |
           for b in main dev; do
-            (cd $b && npm ci && node test/parts.mjs && npx vite build)
+            (cd $b && npm ci && node test/parts.mjs && npm run build)
           done
           mkdir site
           cp -r main/dist/. site/

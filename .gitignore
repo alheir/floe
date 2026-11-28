@@ -4,3 +4,4 @@ test/**/icarus.txt
 test/**/*.vvp
 test/_fixture/
 dist/
+public/chipdb-5k.bin.gz

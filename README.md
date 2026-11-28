@@ -15,15 +15,28 @@ Partes que se conectan a pines de la placa: terminal UART, teclado 4×4, display
 multiplexado y display serie (registro de desplazamiento + latch). El cableado se guarda en un
 `upduino.json` en la carpeta del top.
 
+Analizador lógico: graba ciclo a ciclo los puertos y las señales internas que se elijan (el estado
+de una FSM aparece con el nombre de su `localparam`), con zoom, cursor y exportación a VCD para
+Surfer o GTKWave. «Tiempo real (1×)» frena la simulación a la velocidad de la placa.
+
+«Sintetizar para el chip» hace lo mismo que `apio build`: Yosys `synth_ice40`, nextpnr-ice40 e
+icepack. Muestra los recursos (LUT, FF, LC, BRAM, IO), la fmax de cada clock y el camino crítico, y
+deja bajar el `.bin` para grabarlo con `iceprog`. La primera vez baja la base de datos del UP5K
+(23 MB).
+
 La interfaz está en inglés y en español (selector arriba a la derecha).
 
-Todo corre local: Yosys en WebAssembly (YoWASP) sintetiza, y el netlist se compila a JavaScript
-y se simula ciclo a ciclo. Hace falta un navegador con WebAssembly `exnref` (Chrome, Edge o
+Todo corre local: Yosys y nextpnr en WebAssembly (YoWASP), en un Web Worker, y el netlist se
+compila a JavaScript y se simula ciclo a ciclo. Hace falta un navegador con WebAssembly `exnref` (Chrome, Edge o
 Firefox actuales).
 
 ## Código
 
 - `src/synth.js`: Yosys → netlist JSON.
+- `src/chip.js`: síntesis real para el UP5K (Yosys, nextpnr, icepack).
+- `src/analyzer.js`: VCD y dibujo del analizador lógico.
+- `scripts/chipdb.mjs`: deja sólo la base del UP5K para el navegador (el paquete trae la de todos
+  los iCE40, ~230 MB). Corre antes de `dev`, `build` y `test`.
 - `src/sim.js`: netlist → simulador por ciclos.
 - `src/project.js`: qué archivos se sintetizan (carpeta del top, `fuentes.f` y los módulos
   instanciados que estén en el resto del árbol).
@@ -48,7 +61,7 @@ los diseños de `test/` en Chromium headless.
   de su clock. Latches no.
 - Señales de hasta 32 bits. x se lee como 0.
 - Puertos `inout` y `SB_IO` como entrada y salida a la vez, no.
-- Yosys corre en el hilo principal: la página se congela un momento al sintetizar.
+- El analizador toma una muestra por ciclo del clock principal: ese clock no se puede grabar.
 - Los pines y el LED se muestrean cada 64 ciclos (las partes, en cada ciclo).
 
 ## Licencia

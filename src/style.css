@@ -94,3 +94,6 @@ body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-
 .buscar { font-size: 12px; padding: 2px 6px; width: 16em; }
 .ondas { touch-action: none; cursor: crosshair; }
 .cursor { font-family: var(--mono); white-space: pre-wrap; min-height: 2.8em; }
+.parte .ok { color: var(--ok); font-size: 13px; }
+.parte .err { color: var(--err); font-size: 13px; white-space: pre-wrap; }
+.camino { font: 11px/1.35 var(--mono); overflow-x: auto; margin: 6px 0 0; }
