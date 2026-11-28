@@ -155,11 +155,14 @@ function drawBoard() {
     pins.forEach((pin, row) => {
       const y = Y0 + row * DY;
       const sp = UPDUINO.special[pin];
-      const kind = sp ? ` ${sp[0]}` : UPDUINO.flash.includes(pin) ? ' flash' : '';
+      const rgb = UPDUINO.rgb[pin];
+      const kind = sp ? ` ${sp[0]}` : UPDUINO.flash.includes(pin) ? ' flash' : rgb ? ` rgb-${rgb}` : '';
       const c = el('circle', { class: `pin${kind}`, cx: x, cy: y, r: 6.5, 'data-pin': pin });
-      el('title', {}, c, sp ? t(sp[1]) : [t('FPGA pin {0}', pin), UPDUINO.global[pin] && t('global clock input {0}', UPDUINO.global[pin]),
+      el('title', {}, c, sp ? t(sp[1]) : [t('FPGA pin {0}', pin), rgb && t(`RGB LED, ${rgb} ({0} of SB_RGBA_DRV; active low without it)`, UPDUINO.rgbDrv[pin]),
+        UPDUINO.global[pin] && t('global clock input {0}', UPDUINO.global[pin]),
         UPDUINO.flash.includes(pin) && t('shared with the SPI flash')].filter(Boolean).join(' · '));
-      el('text', { class: `num${sp ? ' esp' : ''}`, x: col ? x - 11 : x + 11, y: y + 3, 'text-anchor': col ? 'end' : 'start' }, svg, pin);
+      el('text', { class: `num${sp ? ' esp' : ''}`, x: col ? x - 11 : x + 11, y: y + 3, 'text-anchor': col ? 'end' : 'start' }, svg,
+        rgb ? `${pin} ${rgb[0].toUpperCase()}` : pin);
       const use = pinBit[pin];
       if (!use) return;
       c.classList.add('usado');

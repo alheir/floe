@@ -11,6 +11,7 @@ export const UPDUINO = {
     '16 15 17 14 20 10 GND 12M 12 21 13 19 18 11 9 6 44 4 3 48 45 47 46 2'.split(' '),
   ],
   rgb: { 41: 'red', 39: 'green', 40: 'blue' },
+  rgbDrv: { 41: 'RGB2', 39: 'RGB0', 40: 'RGB1' },   // salida de SB_RGBA_DRV que va a cada pin
   flash: ['14', '15', '16', '17'],                 // compartidos con la flash SPI
   global: { 35: 'G0', 37: 'G1', 20: 'G3', 44: 'G6' },
   // Pines que no son del FPGA: clase para el dibujo y descripción.

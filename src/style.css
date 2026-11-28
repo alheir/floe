@@ -41,6 +41,9 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .pin.v33 { fill: #e8590c; }
 .pin.pwr, .pin.cfg { fill: #3a3f44; stroke: #666; }
 .pin.flash { fill: #575247; }
+.pin.rgb-red { stroke: #ff4d4d; stroke-width: 2; }
+.pin.rgb-green { stroke: #40c057; stroke-width: 2; }
+.pin.rgb-blue { stroke: #4d8dff; stroke-width: 2; }
 .num.esp { fill: #8a8f96; }
 .usb { fill: #b8bcc2; stroke: #6b6f75; }
 .chip { fill: #111316; stroke: #4a4f55; }
