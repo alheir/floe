@@ -8,6 +8,7 @@ const ES = {
   'Pause': 'Pausa',
   'Resume': 'Seguir',
   'Restart': 'Reiniciar',
+  'Real time (1×)': 'Tiempo real (1×)',
   'Open a project folder and choose the top module.': 'Abrí una carpeta de proyecto y elegí el módulo top.',
   // main.js
   '{0} files, {1} top candidates.': '{0} archivos, {1} módulos candidatos a top.',

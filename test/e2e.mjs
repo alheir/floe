@@ -64,6 +64,16 @@ try {
   if (led0 !== 'rgb(40, 40, 40)' || led1 !== 'rgb(255, 40, 40)') fail(`led: ${led0} -> ${led1}`);
   console.log('led: OK');
 
+  // Tiempo real 1×: en 1 s de reloj avanza ~1 s simulado.
+  const simT = async () => +(await page.textContent('#estado')).match(/sim time ([\d.]+)/)[1];
+  await page.check('#realtime');
+  const s0 = await simT();
+  await page.waitForTimeout(1000);
+  const dt = (await simT()) - s0;
+  await page.uncheck('#realtime');
+  if (dt < 0.8 || dt > 1.2) fail(`tiempo real: avanzó ${dt.toFixed(3)} s en 1 s`);
+  console.log(`tiempo real: OK (${dt.toFixed(3)} s)`);
+
   // Eco: lo que se manda por rx vuelve por tx a la terminal.
   await correr('echo/top_echo.v');
   await page.fill('.enviar', 'hello 123');

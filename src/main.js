@@ -128,9 +128,15 @@ const widthOf = n => json.modules[top.module].ports[n].bits.length;
 
 function resume() {
   running = true; $('pausa').textContent = t('Pause');
-  simT0 = cycles / hz; wallT0 = performance.now();
+  simT0 = cycles / hz; wallT0 = lastFrame = performance.now(); credit = 0;
   raf = requestAnimationFrame(frame);
 }
+// Tiempo real 1×: cada frame suma a credit los ciclos que la placa haría en ese tiempo.
+let realtime = false, credit = 0, lastFrame = 0;
+$('realtime').addEventListener('change', e => {
+  realtime = e.target.checked;
+  simT0 = cycles / hz; wallT0 = lastFrame = performance.now(); credit = 0;
+});
 function stop() { running = false; cancelAnimationFrame(raf); $('pausa').textContent = t('Resume'); }
 
 const CHUNK = 64;                                       // ciclos entre muestras de las salidas
@@ -145,10 +151,15 @@ function frame() {
     return;
   }
   const t0 = performance.now();
+  // Tope de 0,1 s: al volver de una pestaña oculta no corre en ráfaga.
+  if (realtime) credit = Math.min(credit + (t0 - lastFrame) / 1000 * hz, 0.1 * hz);
+  lastFrame = t0;
+  const more = () => !realtime || credit >= CHUNK;
   let samples = 0;
   try {
-    while (performance.now() - t0 < 12) {
-      for (let k = 0; k < 64; k++) {
+    while (performance.now() - t0 < 12 && more()) {
+      for (let k = 0; k < 64 && more(); k++) {
+        credit -= CHUNK;
         if (probe) {
           // Con partes, por ciclo: se las llama cuando cambia una salida que miran o cuando lo pidieron.
           for (let i = 0; i < CHUNK; i++) {
@@ -164,7 +175,7 @@ function frame() {
       }
     }
   } catch (err) { stop(); log(err.message, true); return; }
-  render(samples);
+  if (samples) render(samples);
   raf = requestAnimationFrame(frame);
 }
 
