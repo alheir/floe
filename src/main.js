@@ -76,7 +76,7 @@ $('correr').addEventListener('click', async () => {
       t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
       clockText(),
       t('Parts: {0} ({1}).', config.map(c => t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
-      '', t('Inputs (pins marked →):'),
+      '', t('Arrows point into the board for inputs and out of it for outputs. Inputs are clicked on the pin or its name:'),
       t('· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.'),
       t('· without pull-up: each click toggles it between 0 and 1, like a switch.'),
     ].join('\n'));
@@ -215,7 +215,7 @@ function drawBoard() {
       c.classList.add('usado');
       const part = usedBy[pin];
       const lab = el('text', { class: `etq${use.dir === 'in' && !part ? ' entrada' : ''}`, x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg,
-        part ? `${use.key} ${use.dir === 'in' ? '←' : '→'} ${part}` : `${use.dir === 'in' ? '→ ' : ''}${use.key}${use.dir === 'out' ? ' →' : ''}`);
+        pinLabel(col, use.dir, use.key, part));
       pinEls[pin] = { c, lab, use };
       if (use.dir === 'in' && !part) for (const e of [c, lab]) bindInput(e, c, use);
     });
@@ -234,7 +234,7 @@ function drawBoard() {
     const pin = top.pins[n], col = UPDUINO.headers.findIndex(hd => hd.includes(pin));
     if (col < 0) continue;
     const y = Y0 + UPDUINO.headers[col].indexOf(pin) * DY;
-    el('text', { class: 'etq', x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg, `${n} ← clock`);
+    el('text', { class: 'etq', x: col ? 452 : 188, y: y + 4, 'text-anchor': col ? 'start' : 'end' }, svg, pinLabel(col, 'in', n, 'clock'));
   }
   const toggle = () => {
     oscJumper = !oscJumper;
@@ -244,6 +244,14 @@ function drawBoard() {
   };
   j.addEventListener('click', toggle);
   j.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle()));
+}
+
+// Etiqueta de un pin, de afuera hacia el pin: [parte] flecha señal. La flecha apunta a la placa en las
+// entradas y hacia afuera en las salidas; en la columna derecha se lee al revés.
+function pinLabel(col, dir, key, from = '') {
+  const arrow = (dir === 'in') === !col ? '→' : '←';
+  const parts = [from, arrow, key].filter(Boolean);
+  return (col ? parts.reverse() : parts).join(' ');
 }
 
 function bindInput(target, c, b) {

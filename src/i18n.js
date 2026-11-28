@@ -19,7 +19,8 @@ const ES = {
   '(no .pcf: ports are not on the board)': '(sin .pcf: los puertos no aparecen en la placa)',
   'Parts: {0} ({1}).': 'Partes: {0} ({1}).',
   'none': 'ninguna',
-  'Inputs (pins marked →):': 'Entradas (pines marcados con →):',
+  'Arrows point into the board for inputs and out of it for outputs. Inputs are clicked on the pin or its name:':
+    'Las flechas apuntan hacia la placa en las entradas y hacia afuera en las salidas. Las entradas se clickean en el pin o en su nombre:',
   '· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.':
     '· con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf): lee 1, y 0 mientras lo mantenés apretado, como un pulsador a GND.',
   '· without pull-up: each click toggles it between 0 and 1, like a switch.':
