@@ -77,6 +77,7 @@ $('correr').addEventListener('click', async () => {
     top.states = stateNames({ ...files, ...Object.fromEntries(Object.entries(lib).map(([f, c]) => [`lib_${f}`, c])) });
     top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
     start(true);
+    animate('configura', 900);
     log([
       t('{0}: synthesized in {1} s, {2} FF, {3} cells.', tp.module, ((performance.now() - t0) / 1000).toFixed(1), sim.stats.ffs, sim.stats.comb),
       t('Files: {0}', [...Object.keys(files), ...Object.keys(lib)].map(f => f.replaceAll('__', '/')).join(', ')),
@@ -653,5 +654,15 @@ function drawAnalyzer() {
   paintWave();
 }
 
+// Animaciones de la placa (style.css): una clase en el <svg> por un rato, así no se repiten en
+// cada redibujo.
+function animate(cls, ms) {
+  svg.classList.remove(cls);
+  void svg.getBBox();                         // que el navegador note que se sacó, para reiniciarla
+  svg.classList.add(cls);
+  setTimeout(() => svg.classList.remove(cls), ms);
+}
+
 applyLang();
 drawBoard();
+animate('arranque', 2000);

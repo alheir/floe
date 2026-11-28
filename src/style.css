@@ -112,3 +112,19 @@ body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-
 .parte .ok { color: var(--ok); font-size: 13px; }
 .parte .err { color: var(--err); font-size: 13px; white-space: pre-wrap; }
 .camino { font: 11px/1.35 var(--mono); overflow-x: auto; margin: 6px 0 0; }
+
+/* Encendido al cargar la página, como al enchufar la placa: USB, alimentación, barrido del LED RGB
+   (la demo de fábrica) y DONE (CDONE: el FPGA terminó de configurarse). Al terminar cada síntesis,
+   el LED y DONE parpadean una vez, como al grabarla. Sin animación si se pide menos movimiento. */
+#placa.arranque .usb { animation: usb .3s ease-out backwards; }
+#placa.arranque [data-pin="5V"], #placa.arranque [data-pin="3V3"] { animation: apagado .4s .2s ease-out backwards; }
+#placa.arranque #led { animation: rgb .9s .4s linear backwards; }
+#placa.arranque [data-pin="DONE"] { animation: done .6s 1.2s ease-out backwards; }
+#placa.configura #led { animation: destello .45s ease-out; }
+#placa.configura [data-pin="DONE"] { animation: done .6s .15s ease-out; }
+@keyframes usb { from { fill: #555a60; } }
+@keyframes apagado { from { fill: #3a3f44; } }
+@keyframes rgb { 0% { fill: #222; } 15% { fill: #ff3030; } 45% { fill: #30e050; } 75% { fill: #3080ff; } 100% { fill: #222; } }
+@keyframes done { 0% { fill: #3a3f44; } 30% { fill: var(--on); } 100% { fill: #3a3f44; } }
+@keyframes destello { 30% { fill: #fff; } }
+@media (prefers-reduced-motion: reduce) { #placa * { animation: none !important; } }
