@@ -41,6 +41,7 @@ const ES = {
   'sim time {0} s · {1} M cycles/s · {2}': 't simulado {0} s · {1} M ciclos/s · {2}',
   'real time or faster': 'tiempo real o más',
   '{0}× slower than the board': '{0}× más lento que la placa',
+  'real time: cannot keep up, {0}× slower': 'tiempo real: no llega, {0}× más lento',
   'RGB LED': 'LED RGB',
   'FPGA pin {0}': 'pin {0} del FPGA',
   'RGB LED, red ({0} of SB_RGBA_DRV; active low without it)': 'LED RGB, rojo ({0} de SB_RGBA_DRV; sin él, activo en bajo)',

@@ -283,7 +283,7 @@ function render(samples) {
   const ratio = (simT - simT0) / wall;
   if (noClock()) { $('estado').textContent = t('No clock: the OSC jumper is open (click OSC on the board).'); return; }
   $('estado').textContent = t('sim time {0} s · {1} M cycles/s · {2}', simT.toFixed(3), (ratio * hz / 1e6).toFixed(1),
-    ratio >= 1 ? t('real time or faster') : t('{0}× slower than the board', (1 / ratio).toFixed(0)));
+    ratio >= 1 ? t('real time or faster') : t(realtime ? 'real time: cannot keep up, {0}× slower' : '{0}× slower than the board', (1 / ratio).toFixed(0)));
 }
 
 // ---------- partes ----------
