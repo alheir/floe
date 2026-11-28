@@ -8,12 +8,20 @@
   --pcb: #1e2124; --pcb-line: #3a3f44; --pin: #c9a227; --pin-off: #6f6a58; --on: #ffb020;
   --seg-off: #3a1414; --seg-on: #ff3b30;
 }
+/* Oscuro: el del sistema, salvo que se elija otro tema (data-theme en <html>, selector del header). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg: #141413; --bg-alt: #1c1c1a; --fg: #e8e6e1; --fg-muted: #a09e96; --border: #33322e;
     --accent: #7aa2f7; --accent-fill: #2f55b8; --ok: #51cf66; --err: #ff6b6b;
+    color-scheme: dark;
   }
 }
+:root[data-theme=dark] {
+  --bg: #141413; --bg-alt: #1c1c1a; --fg: #e8e6e1; --fg-muted: #a09e96; --border: #33322e;
+  --accent: #7aa2f7; --accent-fill: #2f55b8; --ok: #51cf66; --err: #ff6b6b;
+  color-scheme: dark;
+}
+:root[data-theme=light] { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans); }
 header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
@@ -100,7 +108,8 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .lampara.on { background: var(--seg-on); box-shadow: 0 0 6px var(--seg-on); }
 .llaves .tecla { width: 32px; height: 32px; font-size: 12px; }
 h1 span { font-weight: 400; color: var(--fg-muted); margin-left: 4px; }
-#idioma { margin-left: auto; padding: 4px 6px; }
+#tema { margin-left: auto; padding: 4px 6px; }
+#idioma { padding: 4px 6px; }
 body.dev h1::after { content: 'dev'; margin-left: 8px; padding: 1px 6px; border-radius: var(--r); background: var(--err); color: #fff; font-size: 11px; vertical-align: middle; }
 .jumper { cursor: pointer; }
 .jumper .hit { fill: transparent; }

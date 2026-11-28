@@ -6,6 +6,7 @@
   <title>Floe · UPduino virtual</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/src/style.css">
+  <script>try { const v = localStorage.getItem('floe-theme'); if (v) document.documentElement.dataset.theme = v; } catch {}</script>
 </head>
 <body>
   <header>
@@ -20,6 +21,7 @@
     <button id="pausa" disabled>Pause</button>
     <button id="reiniciar" disabled data-i18n="Restart">Restart</button>
     <label><input id="realtime" type="checkbox"> <span data-i18n="Real time (1×)">Real time (1×)</span></label>
+    <select id="tema" aria-label="Theme"><option value="" data-i18n="Auto">Auto</option><option value="light" data-i18n="Light">Light</option><option value="dark" data-i18n="Dark">Dark</option></select>
     <select id="idioma" aria-label="Language"><option value="en">EN</option><option value="es">ES</option></select>
   </header>
   <main>

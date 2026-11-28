@@ -9,6 +9,9 @@ const ES = {
   'Pause': 'Pausa',
   'Resume': 'Seguir',
   'Restart': 'Reiniciar',
+  'Auto': 'Auto',
+  'Light': 'Claro',
+  'Dark': 'Oscuro',
   'Real time (1×)': 'Tiempo real (1×)',
   'Open a project folder and choose the top module.': 'Abrí una carpeta de proyecto y elegí el módulo top.',
   // main.js

@@ -36,6 +36,15 @@ function applyLang() {
   if (sim) { $('pausa').textContent = t(running ? 'Pause' : 'Resume'); drawBoard(); drawParts(); drawAnalyzer(); }
 }
 $('idioma').addEventListener('change', e => { setLang(e.target.value); applyLang(); });
+// Tema: '' = el del sistema. Se recuerda en este navegador (si se puede).
+// <head> ya lo aplicó antes de pintar; acá sólo el selector.
+$('tema').value = document.documentElement.dataset.theme ?? '';
+$('tema').addEventListener('change', e => {
+  const v = e.target.value;
+  if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('floe-theme', v); } catch { /* sin almacenamiento: dura hasta recargar */ }
+  paintWave();
+});
 if (/\/dev\/?$/.test(location.pathname)) document.body.classList.add('dev');
 
 const log = (msg, err = false) => { $('log').textContent = msg; $('log').className = err ? 'err' : ''; };
