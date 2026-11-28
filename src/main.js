@@ -1,4 +1,3 @@
-import { synth } from './synth.js';
 import { compile } from './sim.js';
 import { topCandidates, filesFor } from './project.js';
 import { UPDUINO, parsePcf } from './board.js';
@@ -48,15 +47,26 @@ $('carpeta').addEventListener('change', async e => {
   log(t('{0} files, {1} top candidates.', Object.keys(fs).length, tops.length));
 });
 
+// Un solo worker: el .wasm de Yosys se compila una vez. #correr está deshabilitado mientras sintetiza.
+let worker = null;
+function synthInWorker(args) {
+  worker ??= new Worker(new URL('./synth.worker.js', import.meta.url), { type: 'module' });
+  return new Promise((ok, fail) => {
+    worker.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data.json));
+    worker.onerror = e => { worker.terminate(); worker = null; fail(new Error(e.message)); };
+    worker.postMessage({ args, lang });
+  });
+}
+
 $('correr').addEventListener('click', async () => {
   stop();
   const tp = tops[$('top').value];
+  $('correr').disabled = true;
   try {
     log(t('Synthesizing {0} with Yosys (WASM)…', tp.module));
-    await new Promise(r => setTimeout(r, 30));          // que se pinte el mensaje antes del bloqueo
     const { files, lib, data, pcf, pcfPath } = filesFor(fs, tp.path);
     const t0 = performance.now();
-    json = await synth({ files, lib, data, top: tp.module });
+    json = await synthInWorker({ files, lib, data, top: tp.module });
     top = { ...tp, pins: pcf ? parsePcf(pcf) : {}, pcfPath };
     top.saved = fs[`${tp.path.slice(0, tp.path.lastIndexOf('/') + 1)}upduino.json`];
     start(true);
@@ -71,6 +81,7 @@ $('correr').addEventListener('click', async () => {
   } catch (err) {
     log(err.message, true);
   }
+  $('correr').disabled = false;
 });
 $('pausa').addEventListener('click', () => (running ? stop() : resume()));
 $('reiniciar').addEventListener('click', () => { stop(); start(); });
