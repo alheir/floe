@@ -22,13 +22,29 @@
     <select id="idioma" aria-label="Language"><option value="en">EN</option><option value="es">ES</option></select>
   </header>
   <main>
-    <svg id="placa" viewBox="0 0 640 618" role="img" aria-label="UPduino board"></svg>
-    <aside>
+    <!-- Izquierda, fija al bajar: la placa, el estado y la consola (errores siempre a la vista). -->
+    <div class="izq">
+      <svg id="placa" viewBox="0 0 640 618" role="img" aria-label="UPduino board"></svg>
       <div id="estado" data-i18n="Open a project folder and choose the top module.">Open a project folder and choose the top module.</div>
-      <div id="partes"></div>
-      <div id="analizador"></div>
-      <div id="reporte"></div>
+      <div class="leyenda nota">
+        <span data-i18n="Arrows: into the board = input, out of it = output. Click an input on its pin or its name.">Arrows: into the board = input, out of it = output. Click an input on its pin or its name.</span>
+        <span data-i18n="With pull-up (PULLUP in SB_IO or -pullup yes in the .pcf) it reads 1 and 0 while held, like a button to GND; without it, each click toggles it, like a switch.">With pull-up (PULLUP in SB_IO or -pullup yes in the .pcf) it reads 1 and 0 while held, like a button to GND; without it, each click toggles it, like a switch.</span>
+      </div>
       <pre id="log"></pre>
+    </div>
+    <!-- Derecha: secciones plegables; las vacías no se ven (style.css, :has). -->
+    <aside>
+      <div id="inicio" class="nota">
+        <ol>
+          <li data-i18n="Open the project folder (the one with the .v and the .pcf).">Open the project folder (the one with the .v and the .pcf).</li>
+          <li data-i18n="Choose the top module and click Synthesize and run.">Choose the top module and click Synthesize and run.</li>
+          <li data-i18n="Use the input pins on the board; parts (UART, keypad, displays) and the logic analyzer show up here.">Use the input pins on the board; parts (UART, keypad, displays) and the logic analyzer show up here.</li>
+        </ol>
+        <p data-i18n="Place and route does what apio build does: resources, fmax and the .bin for the board.">Place and route does what apio build does: resources, fmax and the .bin for the board.</p>
+      </div>
+      <details class="sec" open><summary data-i18n="Parts">Parts</summary><div id="partes"></div></details>
+      <details class="sec" open><summary data-i18n="Logic analyzer">Logic analyzer</summary><div id="analizador"></div></details>
+      <details class="sec" open><summary data-i18n="Chip">Chip</summary><div id="reporte"></div></details>
     </aside>
   </main>
   <script type="module" src="/src/main.js"></script>

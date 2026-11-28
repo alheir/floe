@@ -22,13 +22,28 @@ button, .btn, select, input { font: inherit; padding: 4px 10px; border: 1px soli
 button, .btn, select { cursor: pointer; }
 button:disabled, select:disabled, input:disabled { opacity: .5; cursor: default; }
 #correr { background: var(--accent-fill); color: #fff; border-color: var(--accent-fill); }
-main { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 1fr); gap: 16px; padding: 16px; }
-@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+main { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 1fr); gap: 16px; padding: 16px; align-items: start; }
+/* La placa queda a la vista al bajar por la columna derecha; la consola usa lo que sobra abajo. */
+.izq { position: sticky; top: 8px; min-width: 0; max-height: calc(100vh - 16px); display: flex; flex-direction: column; gap: 8px; }
+#placa { max-height: 64vh; flex: none; }
+.leyenda span { display: block; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } .izq { position: static; max-height: none; } #log { max-height: 40vh; } }
+/* Secciones plegables de la derecha; una vacía no se ve. */
+.sec { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 6px 10px; }
+.sec > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.sec[open] > summary { margin-bottom: 8px; }
+.sec:has(> div:empty) { display: none; }
+#analizador, #reporte { display: flex; flex-direction: column; gap: 6px; }
+.cabeza { display: flex; gap: 10px; align-items: baseline; }
+.cabeza .quitar { margin-left: auto; }
+#inicio ol { margin: 0 0 8px; padding-left: 1.3em; }
+#inicio li { margin: 4px 0; }
+#inicio p { margin: 0; }
 svg { width: 100%; height: auto; user-select: none; touch-action: none; }
 aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 #estado { font-variant-numeric: tabular-nums; }
 #top { max-width: min(100%, 520px); }
-#log { overflow-wrap: anywhere; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px; white-space: pre-wrap; max-height: 40vh; overflow: auto; margin: 0; font: 12px/1.4 var(--mono); }
+#log { overflow-wrap: anywhere; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px; white-space: pre-wrap; flex: 1 1 auto; min-height: 3em; overflow: auto; margin: 0; font: 12px/1.4 var(--mono); }
 #log.err { color: var(--err); }
 #log:empty { display: none; }
 

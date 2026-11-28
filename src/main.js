@@ -45,8 +45,11 @@ $('carpeta').addEventListener('change', async e => {
   sel.innerHTML = '';
   for (const [i, t] of tops.entries()) sel.add(new Option(`${t.module} — ${t.path}`, i));
   sel.disabled = $('correr').disabled = $('chip').disabled = !tops.length;
+  $('reporte').replaceChildren();
   log(t('{0} files, {1} top candidates.', Object.keys(fs).length, tops.length));
 });
+// El reporte del chip es de un top: al elegir otro, deja de valer.
+$('top').addEventListener('change', () => $('reporte').replaceChildren());
 
 // Un solo worker: el .wasm de Yosys se compila una vez. #correr está deshabilitado mientras sintetiza.
 let worker = null;
@@ -80,9 +83,6 @@ $('correr').addEventListener('click', async () => {
       t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
       clockText(),
       t('Parts: {0} ({1}).', config.map(c => t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
-      '', t('Arrows point into the board for inputs and out of it for outputs. Inputs are clicked on the pin or its name:'),
-      t('· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.'),
-      t('· without pull-up: each click toggles it between 0 and 1, like a switch.'),
     ].join('\n'));
   } catch (err) {
     log(err.message, true);
@@ -94,17 +94,24 @@ $('chip').addEventListener('click', async () => {
   const tp = tops[$('top').value];
   const { files, lib, data, pcf } = filesFor(fs, tp.path);
   const t0 = performance.now();
-  $('reporte').replaceChildren(h('section', { className: 'parte' }, h('header', {}, h('b', { textContent: t('Chip: {0}', tp.module) })),
-    h('div', { className: 'nota', textContent: chipdbLoaded ? t('Yosys synth_ice40, nextpnr and icepack…')
-      : t('Yosys synth_ice40, nextpnr and icepack… The first time it downloads the UP5K database (23 MB).') })));
+  $('reporte').parentElement.open = true;
+  const wait = h('div', { className: 'nota', textContent: chipdbLoaded ? t('Yosys synth_ice40, nextpnr and icepack…')
+    : t('Yosys synth_ice40, nextpnr and icepack… The first time it downloads the UP5K database (23 MB).') });
+  $('reporte').replaceChildren(chipHead(tp), wait);
+  // Si mientras tanto se cerró el reporte o se eligió otro top, wait ya no está: el resultado no vale.
   try {
     const r = await synthInWorker({ files, lib, data, top: tp.module, pcf }, 'chip');
     chipdbLoaded = true;
-    chipReport(tp, r, (performance.now() - t0) / 1000, !!pcf);
+    if (wait.isConnected) chipReport(tp, r, (performance.now() - t0) / 1000, !!pcf);
   } catch (err) {
-    $('reporte').querySelector('.nota').replaceWith(h('pre', { className: 'err', textContent: err.message }));
+    if (wait.isConnected) wait.replaceWith(h('pre', { className: 'err', textContent: err.message }));
   }
 });
+
+// Primera línea del reporte: el top, el tiempo y × para cerrarlo.
+const chipHead = (tp, secs) => h('div', { className: 'cabeza' }, h('b', { textContent: tp.module }),
+  h('span', { className: 'nota', textContent: secs ? t('{0} s', secs.toFixed(1)) : '' }),
+  h('button', { className: 'quitar', title: t('Close'), textContent: '×', onclick: () => $('reporte').replaceChildren() }));
 
 function chipReport(tp, r, secs, hasPcf) {
   const c = r.cells, sum = re => Object.entries(c).filter(([k]) => re.test(k)).reduce((a, [, n]) => a + n, 0);
@@ -120,14 +127,13 @@ function chipReport(tp, r, secs, hasPcf) {
     a.click();
     URL.revokeObjectURL(a.href);
   } });
-  $('reporte').replaceChildren(h('section', { className: 'parte' },
-    h('header', {}, h('b', { textContent: t('Chip: {0}', tp.module) }), h('span', { className: 'nota', textContent: t('{0} s', secs.toFixed(1)) })),
+  $('reporte').replaceChildren(chipHead(tp, secs),
     h('div', { className: 'nota', textContent: `Yosys: ${yosysLine}` }),
     h('div', { className: 'nota', textContent: `nextpnr: ${util}` }),
     ...(fmax.length ? fmax : [h('div', { className: 'nota', textContent: t('No clock constraint: no fmax.') })]),
     ...(r.path ? [h('details', {}, h('summary', { textContent: t('Critical path') }), h('pre', { className: 'camino', textContent: r.path }))] : []),
     ...(hasPcf ? [] : [h('div', { className: 'err', textContent: t('No .pcf: nextpnr placed the pins anywhere. Do not flash this .bin.') })]),
-    h('div', { className: 'opts' }, bin, h('span', { className: 'nota', textContent: t('Flash it with iceprog, which comes with Apio: apio raw -- iceprog {0}.bin', tp.module) }))));
+    h('div', { className: 'opts' }, bin, h('span', { className: 'nota', textContent: t('Flash it with iceprog, which comes with Apio: apio raw -- iceprog {0}.bin', tp.module) })));
 }
 
 $('pausa').addEventListener('click', () => (running ? stop() : resume()));
@@ -153,6 +159,7 @@ function clockText() {
 
 // ---------- simulación ----------
 function start(fresh = false) {
+  $('inicio').hidden = true;
   sim = compile(json, top.module, top.pullups);
   hz = sim.clock?.hz ?? 12e6;
   const bitsOf = (name, width) => Array.from({ length: width }, (_, i) => ({ name, i, key: width > 1 ? `${name}[${i}]` : name }));
@@ -637,12 +644,12 @@ function drawAnalyzer() {
   wave = { cv: h('canvas', { className: 'ondas' }), note: h('span', { className: 'nota' }), cur: h('div', { className: 'nota cursor' }),
     live: h('button', { textContent: t('Live'), title: t('Follow the last cycle again'), onclick: () => { view = null; paintWave(); } }) };
   bindWave(wave.cv);
-  $('analizador').replaceChildren(h('section', { className: 'parte' },
-    h('header', {}, h('b', { textContent: t('Logic analyzer') })),
+  toggle.title = t('Cycle by cycle. Recording slows the simulation down.');
+  vcd.title = t('For Surfer or GTKWave.');
+  $('analizador').replaceChildren(
     h('div', { className: 'opts' }, toggle, sel, wave.live, vcd, wave.note),
     h('div', { className: 'opts' }, ...chips, add, h('datalist', { id: 'redes' }, ...avail.map(n => h('option', { value: n }))), reset),
-    h('div', { className: 'nota', textContent: t('Cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.') }),
-    wave.cv, wave.cur));
+    wave.cv, wave.cur);
   paintWave();
 }
 

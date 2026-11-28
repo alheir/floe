@@ -19,12 +19,19 @@ const ES = {
   '(no .pcf: ports are not on the board)': '(sin .pcf: los puertos no aparecen en la placa)',
   'Parts: {0} ({1}).': 'Partes: {0} ({1}).',
   'none': 'ninguna',
-  'Arrows point into the board for inputs and out of it for outputs. Inputs are clicked on the pin or its name:':
-    'Las flechas apuntan hacia la placa en las entradas y hacia afuera en las salidas. Las entradas se clickean en el pin o en su nombre:',
-  '· with pull-up (PULLUP in SB_IO or -pullup yes in the .pcf): reads 1, and 0 while you hold it down, like a button to GND.':
-    '· con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf): lee 1, y 0 mientras lo mantenés apretado, como un pulsador a GND.',
-  '· without pull-up: each click toggles it between 0 and 1, like a switch.':
-    '· sin pull-up: cada clic lo cambia entre 0 y 1, como una llave.',
+  'Arrows: into the board = input, out of it = output. Click an input on its pin or its name.':
+    'Flechas: hacia la placa = entrada, hacia afuera = salida. Las entradas se clickean en el pin o en su nombre.',
+  'With pull-up (PULLUP in SB_IO or -pullup yes in the .pcf) it reads 1 and 0 while held, like a button to GND; without it, each click toggles it, like a switch.':
+    'Con pull-up (PULLUP en SB_IO o -pullup yes en el .pcf) lee 1, y 0 mientras se mantiene apretada, como un pulsador a GND; sin pull-up, cada clic la cambia, como una llave.',
+  'Open the project folder (the one with the .v and the .pcf).': 'Abrí la carpeta del proyecto (la que tiene los .v y el .pcf).',
+  'Choose the top module and click Synthesize and run.': 'Elegí el módulo top y apretá Sintetizar y correr.',
+  'Use the input pins on the board; parts (UART, keypad, displays) and the logic analyzer show up here.':
+    'Usá los pines de entrada de la placa; las partes (UART, teclado, displays) y el analizador lógico aparecen acá.',
+  'Place and route does what apio build does: resources, fmax and the .bin for the board.':
+    'Sintetizar para el chip hace lo mismo que apio build: recursos, fmax y el .bin para la placa.',
+  'Parts': 'Partes',
+  'Chip': 'Chip',
+  'Close': 'Cerrar',
   'No flip-flops: purely combinational logic.': 'Sin flip-flops: lógica combinacional pura.',
   'Clock: SB_HFOSC at {0} MHz.': 'Clock: SB_HFOSC a {0} MHz.',
   'Clock: port {0} at {1} MHz ({2}).': 'Clock: puerto {0} a {1} MHz ({2}).',
@@ -107,7 +114,6 @@ const ES = {
     'el módulo {0} está definido en varios lugares con contenido distinto: {1}. Listá el que corresponde en fuentes.f',
   'yosys produced no output': 'yosys no generó salida',
   'Place and route': 'Sintetizar para el chip',
-  'Chip: {0}': 'Chip: {0}',
   'Yosys synth_ice40, nextpnr and icepack…': 'Yosys synth_ice40, nextpnr e icepack…',
   'Yosys synth_ice40, nextpnr and icepack… The first time it downloads the UP5K database (23 MB).':
     'Yosys synth_ice40, nextpnr e icepack… La primera vez baja la base de datos del UP5K (23 MB).',
@@ -124,8 +130,8 @@ const ES = {
   'Download VCD': 'Descargar VCD',
   '{0} changes': '{0} cambios',
   'Buffer full ({0} changes): recording stopped.': 'Memoria llena ({0} cambios): se detuvo la grabación.',
-  'Cycle by cycle. Recording slows the simulation down; open the VCD in Surfer.':
-    'Ciclo a ciclo. Grabar hace más lenta la simulación; el VCD se abre con Surfer.',
+  'Cycle by cycle. Recording slows the simulation down.': 'Ciclo a ciclo. Grabar hace más lenta la simulación.',
+  'For Surfer or GTKWave.': 'Para Surfer o GTKWave.',
   'Add signal… (u_fsm.state)': 'Agregar señal… (u_fsm.estado)',
   'ports only': 'sólo los puertos',
   'Live': 'En vivo',
