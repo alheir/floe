@@ -144,6 +144,25 @@ for (const cpb of [104.17, 416.67]) {
   assert.equal(ser, 0, 'entra 0 por el bit 0');
 }
 
+// Un solo chip (8 bits): lo que entra primero termina en el 7; el 165 saca primero el 7.
+{
+  const r = sr595(8);
+  let q = null, c = 0;
+  const put = v => r.update(c++, v, (_, x) => { q = x; });
+  put({ ser: 0, sclk: 0, rclk: 0 });
+  for (const b of [1, 0, 1, 1, 0, 0, 1, 0, 1]) { put({ ser: b, sclk: 0, rclk: 0 }); put({ ser: b, sclk: 1, rclk: 0 }); }
+  put({ ser: 0, sclk: 0, rclk: 1 });
+  assert.equal(q, 0b01100101, 'el primer bit ya salió por el 7');
+  const i = sr165(8), got = [];
+  let ser, ci = 0;
+  const pi = v => i.update(ci++, v, (_, x) => { ser = x; });
+  pi({ shld: 0, sclk: 0, d: 0x1a5 });              // el bit 8 no existe
+  got.push(ser);
+  pi({ shld: 1, sclk: 0, d: 0 });
+  for (let k = 0; k < 7; k++) { pi({ shld: 1, sclk: 1, d: 0 }); got.push(ser); pi({ shld: 1, sclk: 0, d: 0 }); }
+  assert.equal(got.join(''), '10100101');
+}
+
 // .pcf: -pullup yes por bit; -pullup_resistor no se toma como nombre de puerto.
 {
   const { pins, pullups } = parsePcf('set_io -nowarn -pullup yes -pullup_resistor 10K btn 2\nset_io -pullup yes row[2] 38 # x\nset_io -pullup no led 39\nset_io row[0] 36');

@@ -65,26 +65,30 @@ export const KINDS = {
   },
   leds: {
     label: 'LEDs', short: 'LED',
-    signals: { led: { dir: 'out', width: 16, re: /(?!)/ } },
+    signals: { led: { dir: 'out', width: 16, re: /(?!)/, resize: true } },   // resize: opts.n bits (hasta width)
     needs: [['led']],
   },
   switches: {
     label: 'Switches', short: 'switch',
-    signals: { sw: { dir: 'in', width: 16, re: /(?!)/ } },
+    signals: { sw: { dir: 'in', width: 16, re: /(?!)/, resize: true } },
     needs: [['sw']],
   },
 };
 
-// 74HC595 encadenados (hasta 32 bits): en ↑sclk entra ser por el bit 0 y todo corre hacia el 31;
+// bits = 8 por chip (hasta 4 chips).
+const maskOf = bits => (bits >= 32 ? 0xffffffff : (1 << bits) - 1) >>> 0;
+
+// 74HC595 encadenados: en ↑sclk entra ser por el bit 0 y todo corre hacia el último (bits - 1);
 // en ↑rclk el registro pasa a q. Con los dos flancos juntos, q toma lo de antes del corrimiento,
 // como el chip. Valores del ciclo anterior al flanco, como serial().
-export function sr595() {
+export function sr595(bits = 32) {
+  const mask = maskOf(bits);
   let prev = { ser: 0, sclk: 0, rclk: 0 }, s = 0;
   return {
     init(set) { set('q', 0); },
     update(c, v, set) {
       const old = s;
-      if (v.sclk && !prev.sclk) s = ((s << 1) | prev.ser) >>> 0;
+      if (v.sclk && !prev.sclk) s = (((s << 1) | prev.ser) & mask) >>> 0;
       if (v.rclk && !prev.rclk) set('q', old);
       prev = { ...v };
       return Infinity;
@@ -93,15 +97,17 @@ export function sr595() {
 }
 
 // 74HC165 encadenados: con shld = 0 carga d (asincrónico); en ↑sclk con shld = 1 corre hacia el
-// bit 31, que es la salida serie (sale primero el 31). Entra 0 por el bit 0.
-export function sr165() {
+// último bit (bits - 1), que es la salida serie (sale primero). Entra 0 por el bit 0.
+export function sr165(bits = 32) {
+  const mask = maskOf(bits);
   let prev = { sclk: 0, shld: 1 }, s = 0, out = -1;
   return {
     update(c, v, set) {
-      if (!v.shld) s = v.d >>> 0;
-      else if (v.sclk && !prev.sclk && prev.shld) s = (s << 1) >>> 0;
+      if (!v.shld) s = (v.d & mask) >>> 0;
+      else if (v.sclk && !prev.sclk && prev.shld) s = ((s << 1) & mask) >>> 0;
       prev = { ...v };
-      if (s >>> 31 !== out) set('ser', (out = s >>> 31));
+      const o = (s >>> (bits - 1)) & 1;
+      if (o !== out) set('ser', (out = o));
       return Infinity;
     },
   };
