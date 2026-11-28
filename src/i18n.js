@@ -110,6 +110,7 @@ const ES = {
   'in order from…': 'en orden desde…',
   'chips': 'chips',
   'More…': 'Más…',
+  '{0} is driven by more than one part: {1}. The last one wins.': '{0} lo manejan varias partes: {1}. Gana la última.',
   'Wiring and options': 'Cableado y opciones',
   'how many': 'cantidad',
   // sim.js, project.js, synth.js

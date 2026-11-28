@@ -19,7 +19,7 @@ let fs = {}, tops = [], json = null, top = null, sim = null, running = false;
 let ins = [], outs = [], inVal = {}, hz = 48e6, cycles = 0, simT0 = 0, wallT0 = 0, raf = 0;
 // Partes: config sobrevive a Reiniciar ({kind, pins: {señal: [pin por bit]}, opts}); inst se rearma en start().
 // pinBit: pin de la placa -> bit de puerto que le asigna el .pcf ({name, i, key, dir, pullup}).
-let config = [], configFrom = '', inst = [], probe = null, zprobe = null, last = -1, lastZ = -1, next = 0, usedBy = {}, pinBit = {}, hasZ = false;
+let config = [], configFrom = '', inst = [], probe = null, zprobe = null, last = -1, lastZ = -1, next = 0, usedBy = {}, pinBit = {}, hasZ = false, clashes = [];
 // Puente OSC (R16): une el oscilador de 12 MHz con el pin 20. Viene abierto de fábrica.
 // clockPin: otro pin al que una placa portadora lleva el oscilador (upduino.json).
 let oscJumper = false, clockPin = null;
@@ -460,6 +460,7 @@ const poke = () => { next = 0; for (const x of inst) x.next = 0; };   // que las
 
 function wireParts() {
   usedBy = {}; vb = {}; vgen = 0;
+  const writers = {};                        // pin o bit de cadena -> partes que lo escriben
   const watched = [], idx = {};              // pin -> bit en el valor de probe
   const putBit = (key, b, x) => {
     const old = vb[key] ?? 0, nv = ((old & ~(1 << b)) | ((x & 1) << b)) >>> 0;
@@ -477,6 +478,7 @@ function wireParts() {
         continue;
       }
       for (const p of c.pins[s]) if (p && !REF.test(p)) usedBy[p] = t(K.short);
+      if (d.dir === 'in') c.pins[s].forEach((p, k) => p && (writers[p] ??= []).push(`${c.name ?? t(K.label)} ${bitName(c, s, k)}`));
       if (d.dir !== 'out') continue;
       outsOf.push({ s, bits: c.pins[s].map((p, k) => {
         const r = REF.exec(p);
@@ -514,6 +516,9 @@ function wireParts() {
     const mask = outsOf.flatMap(o => o.bits).reduce((m, j) => (j < 0 ? m : (m | (1 << j)) >>> 0), 0);
     return { c, part, set, outs: outsOf, vrefs, mask, lv: -1, lz: -1, vg: -1, next: 0 };
   });
+  // Dos partes que escriben el mismo pin o bit: gana la última, sin aviso. Se avisa en el panel.
+  clashes = Object.entries(writers).filter(([, w]) => w.length > 1)
+    .map(([p, w]) => t('{0} is driven by more than one part: {1}. The last one wins.', REF.test(p) ? p : t('pin {0}', p), w.join(', ')));
   probe = watched.length ? sim.probe(watched) : null;
   zprobe = watched.length ? sim.zprobe(watched) : null;
   last = lastZ = -1; next = 0;
@@ -562,7 +567,7 @@ function drawParts() {
     h('option', { value: '', textContent: t('Add part…'), selected: true, disabled: true }),
     ...Object.entries(KINDS).map(([k, d]) => h('option', { value: k, textContent: t(d.label) })));
   const save = h('button', { textContent: t('Download upduino.json'), title: t('Save it in the top module folder and the parts load on their own'), onclick: saveParts });
-  $('partes').replaceChildren(h('div', { className: 'opts' }, add, save), ...inst.map(partCard));
+  $('partes').replaceChildren(h('div', { className: 'opts' }, add, save), ...clashes.map(m => h('div', { className: 'err aviso', textContent: m })), ...inst.map(partCard));
 }
 
 // 4 dígitos de 7 segmentos en SVG: segs[dígito][a..g, dp].

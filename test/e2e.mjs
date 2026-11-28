@@ -164,6 +164,11 @@ try {
   await page.click('.llave[data-bit="3"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.parte')].at(-1).querySelector('.lampara[data-bit="3"]')?.classList.contains('on'), null, { timeout: 10_000 })
     .catch(() => fail('cadena: el LED cableado a mano desde out.q[16] no prende el 3 con la llave 3'));
+  if (await page.$('#partes .aviso')) fail('cadena: no debería haber avisos de doble manejo todavía');
+  await page.selectOption('#partes > .opts select', 'switches');
+  await page.locator('.parte').last().locator('select.llenar').selectOption('in.d[16]');
+  await page.waitForSelector('#partes .aviso:has-text("in.d[16] is driven by more than one part")', { timeout: 10_000 })
+    .catch(() => fail('cadena: dos llaves en in.d[16] deberían avisar'));
   console.log('cadena: OK');
 
   // Resistencias externas (clic derecho en el pin): nada = llave, R↑ = 1 en reposo, R↓ = 0 y 1 mientras se aprieta.

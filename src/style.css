@@ -170,3 +170,4 @@ details.parte > summary .quitar.activo { background: var(--accent-fill); color: 
 details.parte { display: block; }
 details.parte > * + * { margin-top: 8px; }
 .ajustes[hidden] { display: none; }
+.aviso { color: var(--err); font-size: 13px; }
