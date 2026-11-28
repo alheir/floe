@@ -114,7 +114,7 @@ $('correr').addEventListener('click', async () => {
       t('Files: {0}', [...Object.keys(files), ...Object.keys(lib)].map(f => f.replaceAll('__', '/')).join(', ')),
       t('Pins: {0}', top.pcfPath ?? t('(no .pcf: ports are not on the board)')),
       clockText(),
-      t('Parts: {0} ({1}).', config.map(c => t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
+      t('Parts: {0} ({1}).', config.map(c => c.name ?? t(KINDS[c.kind].label)).join(', ') || t('none'), configFrom),
     ].join('\n'));
   } catch (err) {
     log(err.message, true);
@@ -412,7 +412,7 @@ function loadParts() {
       config = (j.parts ?? []).filter(x => KINDS[x.kind]).map(x => {
         const c = newPart(x.kind);
         for (const s of Object.keys(c.pins)) if (x.pins?.[s]) c.pins[s] = c.pins[s].map((_, k) => String(x.pins[s][k] ?? ''));
-        return { ...c, ...(x.id && { id: String(x.id) }), opts: { ...c.opts, ...x.opts } };
+        return { ...c, ...(x.id && { id: String(x.id) }), ...(x.name && { name: String(x.name) }), opts: { ...c.opts, ...x.opts } };
       });
       configFrom = t('from upduino.json');
       return;
@@ -422,7 +422,7 @@ function loadParts() {
 }
 
 function saveParts() {
-  const j = { osc: oscJumper, ...(clockPin && { clockPin }), parts: config.map(({ id, kind, pins, opts }) => ({ ...(id && { id }), kind, pins, opts })), ...(chosen && { signals: chosen }) };
+  const j = { osc: oscJumper, ...(clockPin && { clockPin }), parts: config.map(({ id, name, kind, pins, opts }) => ({ ...(id && { id }), ...(name && { name }), kind, pins, opts })), ...(chosen && { signals: chosen }) };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2) + '\n'], { type: 'application/json' })), download: 'upduino.json' });
   a.click();
   URL.revokeObjectURL(a.href);
@@ -548,6 +548,35 @@ function digits() {
   return { svgD, segs };
 }
 
+// Nombre de un bit de una parte: su etiqueta (opts.labels) o señal + bit ("led3", "seg.a").
+function bitName(c, s, k) {
+  const d = KINDS[c.kind].signals[s];
+  return String(c.opts.labels?.[k] ?? (d.bits ? `${s}.${d.bits[k]}` : d.width > 1 ? `${s}${k}` : s));
+}
+// Cableado de una placa en pocas líneas: tramos de bits seguidos ("led0..led15 ← out.q[16..31]").
+function wiringText(c) {
+  const lines = [];
+  for (const [s, ps] of Object.entries(c.pins)) {
+    const runs = [];
+    ps.forEach((p, k) => {
+      if (!p) return;
+      const r = REF.exec(p), key = r ? `${r[1]}.${r[2]}` : null, b = r ? +r[3] : 0, L = runs.at(-1);
+      const step = L && r && L.key === key && L.k1 === k - 1 ? b - L.b1 : 0;
+      if (Math.abs(step) === 1 && (L.dir ?? step) === step) Object.assign(L, { dir: step, k1: k, b1: b });
+      else runs.push({ key, p, k0: k, k1: k, b0: b, b1: b });
+    });
+    const arrow = KINDS[c.kind].signals[s].dir === 'in' ? '→' : '←';
+    for (const R of runs) {
+      const left = R.k0 === R.k1 ? bitName(c, s, R.k0) : `${bitName(c, s, R.k0)}..${bitName(c, s, R.k1)}`;
+      const right = R.key ? `${R.key}[${R.b0}${R.b1 !== R.b0 ? `..${R.b1}` : ''}]` : t('pin {0}', R.p);
+      lines.push(`${left} ${arrow} ${right}`);
+    }
+  }
+  return lines;
+}
+// Un elemento con su número abajo (LEDs y llaves), del bit más alto al más bajo, como en la placa.
+const unit = (e, txt) => h('div', { className: 'unidad' }, e, h('span', { textContent: txt }));
+
 function partCard(x, i) {
   const { c, part } = x, K = KINDS[c.kind];
   const opt = d => pinsFor(d).map(p => [p, `${p} · ${pinBit[p].key}`]);
@@ -605,26 +634,41 @@ function partCard(x, i) {
     body = [svgD, raw, h('div', { className: 'opts' }, edge,
       check('digitsRev', t('right digit first'), draw), check('bitsRev', t('reversed bits (dp/MSB first)'), draw), check('activeLow', t('segment on at 0'), draw))];
   } else if (c.kind === 'sr595' || c.kind === 'sr165') {
-    const key = `${c.id}.${c.kind === 'sr595' ? 'q' : 'd'}`, note = h('div', { className: 'nota crudo' });
-    x.paint = () => { note.textContent = `${key} = ${(vb[key] >>> 0).toString(2).padStart(32, '0').replace(/(.{8})(?!$)/g, '$1 ')}`; };
+    // 4 chips de 8 bits (arriba, 31..24), cada bit con la parte que lo usa y su valor en vivo.
+    const key = `${c.id}.${c.kind === 'sr595' ? 'q' : 'd'}`, names = Array(32).fill('');
+    for (const o of config) for (const [s, ps] of Object.entries(o.pins)) ps.forEach((p, k) => {
+      const r = REF.exec(p);
+      if (r && `${r[1]}.${r[2]}` === key) names[+r[3]] = bitName(o, s, k);
+    });
+    const cells = [];
+    const chips = [3, 2, 1, 0].map(u => h('div', { className: 'chip8' }, h('span', { className: 'nota', textContent: `${u * 8 + 7}..${u * 8}` }),
+      ...[7, 6, 5, 4, 3, 2, 1, 0].map(j => {
+        const b = u * 8 + j;
+        return (cells[b] = h('span', { className: `bit${names[b] ? '' : ' libre'}`, textContent: names[b] || '·', title: `${key}[${b}]${names[b] ? ` · ${names[b]}` : ''}` }));
+      })));
+    x.paint = () => cells.forEach((e, b) => e.classList.toggle('on', !!((vb[key] >>> b) & 1)));
     x.paint();
-    body = [note];
+    body = [h('div', { className: 'nota' }, c.kind === 'sr595' ? t('{0}: the first bit shifted in ends up in 31.', key) : t('{0}: bit 31 comes out first.', key)),
+      h('div', { className: 'chips' }, ...chips)];
   } else if (c.kind === 'leds') {
-    const ks = used('led'), lamps = ks.map(k => h('span', { className: 'lampara', title: label(k) }));
+    const ks = used('led').reverse(), lamps = ks.map(k => { const e = h('span', { className: 'lampara' }); e.dataset.bit = k; return e; });
     x.paint = () => ks.forEach((k, j) => lamps[j].classList.toggle('on', !!((part.v >> k) & 1)));
-    body = [h('div', { className: 'lamparas' }, ...lamps)];
+    body = [h('div', { className: 'lamparas' }, ...ks.map((k, j) => unit(lamps[j], label(k))))];
   } else if (c.kind === 'switches') {
     // Llaves (cada clic alterna) o pulsadores (opts.momentary: 1 mientras se mantienen).
     const put = (k, on) => { part.v = (part.v & ~(1 << k)) | (+on << k); x.set('sw', part.v); poke(); };
-    const btns = used('sw').map(k => {
+    const btns = c.opts.momentary ? used('sw').map(k => {
       const b = h('button', { className: 'tecla', textContent: label(k) });
-      if (c.opts.momentary) {
-        const up = () => { b.classList.remove('apretado'); put(k, false); };
-        b.addEventListener('pointerdown', e => { b.setPointerCapture?.(e.pointerId); b.classList.add('apretado'); put(k, true); });
-        b.addEventListener('pointerup', up);
-        b.addEventListener('pointercancel', up);
-      } else b.addEventListener('click', () => put(k, b.classList.toggle('apretado')));
+      b.dataset.bit = k;
+      const up = () => { b.classList.remove('apretado'); put(k, false); };
+      b.addEventListener('pointerdown', e => { b.setPointerCapture?.(e.pointerId); b.classList.add('apretado'); put(k, true); });
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
       return b;
+    }) : used('sw').reverse().map(k => {
+      const b = h('button', { className: 'llave', title: label(k), onclick: () => put(k, b.classList.toggle('on')) }, h('span', { className: 'perilla' }));
+      b.dataset.bit = k;
+      return unit(b, label(k));
     });
     body = [h('div', { className: 'llaves' }, ...btns)];
   } else {
@@ -638,10 +682,10 @@ function partCard(x, i) {
     body = [svgD, h('div', { className: 'opts' }, pol('segLow', t('segments active low')), pol('digLow', t('digits active low')))];
   }
   return h('section', { className: 'parte' },
-    h('header', {}, h('b', { textContent: t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
-    // Cableada a bits de otras partes (placa portadora): el cableado es de la placa, plegado.
+    h('header', {}, h('b', { textContent: c.name ?? t(K.label) }), h('button', { className: 'quitar', title: t('Remove'), textContent: '×', onclick: () => { config.splice(i, 1); restart(); } })),
+    // Cableada a bits de otras partes (placa portadora): el cableado es de la placa, en pocas líneas.
     Object.values(c.pins).flat().some(p => REF.test(p))
-      ? h('details', {}, h('summary', { className: 'nota', textContent: t('Wiring') }), h('div', { className: 'cables' }, ...wires))
+      ? h('div', { className: 'nota crudo' }, ...wiringText(c).map(l => h('div', { textContent: l })))
       : h('div', { className: 'cables' }, ...wires), ...body);
 }
 

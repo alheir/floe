@@ -101,7 +101,9 @@ const ES = {
   '74HC165 chain': 'Cadena de 74HC165',
   'Switches': 'Llaves',
   'switch': 'llave',
-  'Wiring': 'Cableado',
+  'pin {0}': 'pin {0}',
+  '{0}: the first bit shifted in ends up in 31.': '{0}: el primer bit que entra termina en el 31.',
+  '{0}: bit 31 comes out first.': '{0}: el bit 31 sale primero.',
   // sim.js, project.js, synth.js
   'module {0} not found': 'no está el módulo {0}',
   '{0}: {1} bits (32 max in this version)': '{0}: {1} bits (máximo 32 en esta versión)',

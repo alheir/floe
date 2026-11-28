@@ -106,7 +106,17 @@ aside { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .lamparas, .llaves { display: flex; flex-wrap: wrap; gap: 6px; }
 .lampara { width: 14px; height: 14px; border-radius: 50%; background: var(--seg-off); }
 .lampara.on { background: var(--seg-on); box-shadow: 0 0 6px var(--seg-on); }
-.llaves .tecla { width: 32px; height: 32px; font-size: 12px; }
+.llaves .tecla { min-width: 32px; height: 32px; font-size: 12px; }
+.lamparas, .llaves { align-items: flex-end; }
+.unidad { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 10px var(--mono); color: var(--fg-muted); }
+.llave { position: relative; width: 20px; height: 36px; padding: 0; background: var(--bg-alt); }
+.llave .perilla { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 15px; border-radius: var(--r-sm); background: var(--fg-muted); transition: bottom .08s; }
+.llave.on .perilla { bottom: 17px; background: var(--accent-fill); }
+.chips { display: flex; flex-direction: column; gap: 4px; }
+.chip8 { display: grid; grid-template-columns: 4.5em repeat(8, 1fr); gap: 2px; align-items: center; }
+.bit { padding: 2px 0; text-align: center; font: 10px var(--mono); border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; white-space: nowrap; }
+.bit.libre { color: var(--fg-muted); border-style: dashed; }
+.bit.on { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
 h1 span { font-weight: 400; color: var(--fg-muted); margin-left: 4px; }
 #tema { margin-left: auto; padding: 4px 6px; }
 #idioma { padding: 4px 6px; }

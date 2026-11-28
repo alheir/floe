@@ -147,13 +147,16 @@ try {
   await correr('chain/top_chain.v');
   if (!/Clock: port clk at 12 MHz \(12 MHz oscillator, from the board\)/.test(await page.textContent('#log'))) fail(`cadena: ${await page.textContent('#log')}`);
   await shows([0x06, 0x5b, 0x4f, 0x3f], 'cadena');
-  await page.click('.llaves .tecla >> nth=3');
-  await page.waitForFunction(() => [...document.querySelectorAll('.lampara')].map(l => +l.classList.contains('on')).join('') === '0001000000000000', null, { timeout: 10_000 })
+  await page.click('.llave[data-bit="3"]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.lampara.on')].map(l => l.dataset.bit).join() === '3', null, { timeout: 10_000 })
     .catch(() => fail('cadena: la llave 3 debería prender sólo el LED 3'));
   const k7 = page.locator('.teclado .tecla', { hasText: '7' });
   await k7.dispatchEvent('pointerdown', { pointerId: 1 });
   await shows([0x06, 0x5b, 0x4f, 0x66], 'cadena, tecla 7 (fila 2)');
   await k7.dispatchEvent('pointerup', { pointerId: 1 });
+  const chips = (await page.$$eval('.chips', e => e.map(x => [...x.querySelectorAll('.bit')].map(b => b.textContent).join(' ')))).join(' | ');
+  if (!/led15.*led0/s.test(chips) || !chips.includes('seg.dp') || !chips.includes('row3')) fail(`cadena: el mapa de bits no nombra las partes: ${chips.slice(0, 200)}`);
+  if (!(await page.textContent('#partes')).includes('led0..led15 ← out.q[16..31]')) fail('cadena: falta el cableado compacto');
   console.log('cadena: OK');
 
   // Teclado con columnas inactivas en Z: la tecla 6 (columna 2, fila 1) deja code = 1001.
